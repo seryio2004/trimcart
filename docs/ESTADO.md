@@ -68,3 +68,15 @@ G0; nivel fiscal sigue **C**. No se ha tocado `clasRo`, hecho commit ni integrad
 `http://127.0.0.1:8787`. Para cargar la extensión: Chrome → Extensiones → Modo desarrollador → Cargar sin empaquetar → `apps/extension/dist/`.
 Flujo de demo: (1) `npm run demo`, (2) abrir Chrome con la extensión cargada, (3) ir a `http://127.0.0.1:8787/demo/carrito-aliexpress`,
 (4) pulsar el icono AliCart → «Analizar carrito» o «Usar carrito de ejemplo».
+
+**2026-11-25 (claude): OLEADA 1 CERRADA.** Commit `36b7c15` añade:
+- `tests/e2e/sidepanel.spec.ts` + `playwright.config.ts`: 1 test E2E que arranca la API, sirve el build y verifica el Side Panel. **1 E2E verde.**
+- `.github/workflows/ci.yml`: pipeline CI completo (typecheck → test → build ext + api).
+- `package.json`: `test:e2e = playwright test`, `package` empaqueta con zip.
+- Checks finales: typecheck + 117 tests unitarios + 1 E2E **verdes**.
+
+**Estado oleada 2 (bloqueada hasta G0):**
+- Bloqueo G0: selectores reales de AliExpress requieren sesión con el operador presente.
+- eBay Browse API: requiere credenciales del usuario (`Client ID` + proxy backend).
+- `npm run package` requiere `zip` instalado en el sistema.
+- Siguiente paso disponible sin G0: integración optimizer ↔ Side Panel (pasar OptimizationResult real al componente React, hoy usa datos mock).
