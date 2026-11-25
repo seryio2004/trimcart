@@ -3,14 +3,22 @@
   "private": true,
   "version": "0.0.0",
   "description": "AliCart Optimizer: extensión Chrome MV3 que compara el carrito de AliExpress con Amazon.es y otros comercios",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "package": "npm run package --workspaces --if-present"
+    "package": "npm run package --workspaces --if-present",
+    "dev:api": "npm run dev -w apps/api",
+    "dev:ext": "npm run dev -w apps/extension",
+    "demo": "npm run dev -w apps/api"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

@@ -1,0 +1,30 @@
+import type { CartLine, CartSnapshot } from '@cp/core';
+import type { CaptureResult, RawLine } from '../adapters/cart-capture';
+
+/** Mensajes Side Panel → service worker. Cualquier otra forma se rechaza. */
+export type Request = { type: 'capture-cart' };
+
+export type CaptureResponse =
+  | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress' }
+  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'assisted' | 'no-permission' | 'error'; detail?: string };
+
+export function isRequest(value: unknown): value is Request {
+  return typeof value === 'object' && value !== null && (value as { type?: unknown }).type === 'capture-cart' && Object.keys(value).length === 1;
+}
+
+/** Convierte la captura cruda (dato no confiable de la página) en un CartSnapshot del contrato. */
+export function toSnapshot(result: Extract<CaptureResult, { kind: 'ok' }>, now = new Date().toISOString()): CartSnapshot {
+  const seen = new Set<string>();
+  const lines: CartLine[] = result.lines.slice(0, 50).map((raw: RawLine, i) => {
+    let lineId = raw.lineId;
+    if (seen.has(lineId)) lineId = `${lineId}-${i}`;
+    seen.add(lineId);
+    const line: CartLine = { lineId, marketplaceId: 'aliexpress', productId: raw.productId, title: raw.title, url: raw.url,
+      quantity: raw.quantity, variant: raw.variant, selected: true, locked: false };
+    if (raw.unitPriceCents !== undefined) line.unitPriceCents = raw.unitPriceCents;
+    for (const key of ['sellerId', 'brand', 'mpn', 'gtin'] as const) if (raw[key]) line[key] = raw[key];
+    return line;
+  });
+  const fingerprint = JSON.stringify(lines.map(l => [l.productId, l.sellerId ?? null, l.quantity, l.unitPriceCents ?? null]));
+  return { fingerprint, lines, market: result.market, capturedAt: now };
+}

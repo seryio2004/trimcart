@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Carrito de prueba (SINTÉTICO)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #f4f4f2; color: #1d1d1b; }
+  header { padding: 16px 24px; background: #1d1d1b; color: #fff; }
+  header small { display: block; opacity: .7; }
+  main { max-width: 720px; margin: 24px auto; padding: 0 16px; display: grid; gap: 12px; }
+  article { background: #fff; border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
+  h3 { margin: 0; font-size: 16px; }
+  dl { margin: 0; display: flex; gap: 6px; color: #555; font-size: 13px; }
+  dd { margin: 0 12px 0 0; }
+  .price { font-weight: 600; text-align: right; }
+  .meta { color: #666; font-size: 13px; }
+  .note { background: #fff6d6; border-radius: 10px; padding: 12px 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Carrito de prueba</strong>
+  <small>Página local SINTÉTICA para probar la extensión. No es AliExpress ni reproduce su interfaz.</small>
+</header>
+<main>
+  <p class="note">Abre el panel de la extensión (icono en la barra) y pulsa <b>Analizar carrito</b>.</p>
+  <section data-cp-cart data-market="ES-peninsula">
+    <article data-cp-line data-line-id="l1" data-product-id="ali-esp32" data-seller-id="ali-tienda-norte" data-brand="Espressif" data-mpn="ESP32-DEVKITC-32E" data-price-cents="690" data-quantity="2" data-url="https://example.invalid/demo/ali-esp32">
+      <h3 data-cp-title>Placa ESP32-DevKitC V4</h3><span class="price">6,90 € × 2</span>
+      <dl data-cp-variant><dt>módulo</dt><dd>WROOM-32E</dd></dl><span class="meta">Tienda Norte</span>
+    </article>
+    <article data-cp-line data-line-id="l2" data-product-id="ali-usbc" data-seller-id="ali-cables-sur" data-brand="Ugreen" data-mpn="US286" data-price-cents="549" data-quantity="1" data-url="https://example.invalid/demo/ali-usbc">
+      <h3 data-cp-title>Cable USB-C a USB-C 60 W</h3><span class="price">5,49 €</span>
+      <dl data-cp-variant><dt>longitud</dt><dd>1 m</dd></dl><span class="meta">Cables Sur</span>
+    </article>
+    <article data-cp-line data-line-id="l3" data-product-id="ali-bme280" data-seller-id="ali-sensores" data-brand="Bosch" data-mpn="BME280" data-price-cents="412" data-quantity="1" data-url="https://example.invalid/demo/ali-bme280">
+      <h3 data-cp-title>Sensor BME280 I2C</h3><span class="price">4,12 €</span>
+      <dl data-cp-variant><dt>tensión</dt><dd>3.3 V</dd></dl><span class="meta">Sensores</span>
+    </article>
+    <article data-cp-line data-line-id="l4" data-product-id="ali-an8008" data-seller-id="ali-herramientas" data-brand="ANENG" data-mpn="AN8008" data-price-cents="1899" data-quantity="1" data-url="https://example.invalid/demo/ali-an8008">
+      <h3 data-cp-title>Multímetro digital AN8008</h3><span class="price">18,99 €</span>
+      <dl data-cp-variant></dl><span class="meta">Herramientas</span>
+    </article>
+  </section>
+</main>
+</body>
+</html>

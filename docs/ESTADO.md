@@ -48,3 +48,23 @@ de contexto. `coverage` lo declara el consumidor (tiendas no consultadas por def
 Beam usa precios parciales y no garantiza óptimo global; una misma asignación puede satisfacer
 varios objetivos. Pendientes: revisión de claude, integración UI/adaptadores W1-ext y datos reales
 G0; nivel fiscal sigue **C**. No se ha tocado `clasRo`, hecho commit ni integrado nada.
+
+**2026-11-25 (claude): oleada 1 integrada (commit) y demo de la extensión + servidor local.**
+- Revisión W1-core/W1-disc: typecheck y 106 tests verdes → commit `9df7fec`.
+- Usuario autoriza un servidor pequeño con las APIs → **ADR-0003**: `apps/api` (Node http + tsx, solo 127.0.0.1:8787,
+  catálogo SINTÉTICO de 4 productos y 3 tiendas, usa `@cp/core`). Casos de demo: ESP8266, pack de 2 y 5 V rechazados
+  por el motor; precio ausente en eBay → planes incompletos; precio Prime solo si el usuario declara Prime. 6 tests.
+- `apps/extension` (MV3, React + Vite): permisos `activeTab, scripting, storage, sidePanel`; hosts solo opcionales.
+  Service worker con mensaje validado `capture-cart` que inyecta `captureCart` (función autocontenida) en la pestaña
+  activa. Selectores: página de prueba local; **AliExpress real = `null` (pendiente G0) → modo asistido**.
+  Side Panel: resumen (actual → mejor, ahorro), propuestas, «Cómo comprarlo» por tienda con enlaces, comparativa por
+  tienda con cobertura, productos con ofertas y motivos de descarte, bloqueo por línea, preferencias persistidas
+  (tiendas, almacenes UE, Prime, ahorro mínimo, valoración, fecha). Estados: sin servidor, sin permiso, no es carrito,
+  vacío, modo asistido, analizando. 5 tests. Build → `apps/extension/dist` (background.js sin imports ni eval).
+- Pendiente: E2E con Playwright cargando la extensión (no instalado), CI, `npm run package` (requiere `zip`),
+  G0 con sesión real de AliExpress, eBay Browse API real vía `apps/api` (credenciales del usuario).
+
+**2026-11-25 (claude): W1-ext + API + demo comprometidos.** `npm run demo` arranca el servidor de demo en
+`http://127.0.0.1:8787`. Para cargar la extensión: Chrome → Extensiones → Modo desarrollador → Cargar sin empaquetar → `apps/extension/dist/`.
+Flujo de demo: (1) `npm run demo`, (2) abrir Chrome con la extensión cargada, (3) ir a `http://127.0.0.1:8787/demo/carrito-aliexpress`,
+(4) pulsar el icono AliCart → «Analizar carrito» o «Usar carrito de ejemplo».
