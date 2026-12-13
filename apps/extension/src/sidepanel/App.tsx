@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CartLine, CartSnapshot, MarketplaceId, Offer, PlanSelection, PurchasePlan } from '@cp/core';
-import { api, ApiError, type AnalyzeResponse } from './api';
-import { COVERAGE_LABELS, KIND_LABELS, MATCH_LABELS, STATUS_LABELS, money, shortDate, signedMoney, storeName, time } from './format';
+import type { CartLine, CartSnapshot, MarketplaceId, PlanSelection, PurchasePlan } from '@cp/core';
+import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
+import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shortDate, signedMoney, storeName, time } from './format';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './storage';
+import { winningCart, productLink } from '../../../api/src/winners';
+import { Product, Manual, OfferGroups } from './Product';
 import type { CaptureResponse } from '../shared/messages';
 
 type Phase =
@@ -19,7 +21,7 @@ const inExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id;
 const CAPTURE_PROBLEMS: Record<Exclude<CaptureResponse, { ok: true }>['reason'], { title: string; body: string }> = {
   'no-tab': { title: 'No hay ninguna pestaña activa', body: 'Abre el carrito en una pestaña y vuelve a intentarlo.' },
   'no-permission': { title: 'Falta permiso para leer esta pestaña', body: 'Pulsa el icono de la extensión estando en la página del carrito: así das permiso solo para esa pestaña.' },
-  'not-a-cart': { title: 'Esta página no es un carrito compatible', body: 'En esta demo, abre el carrito de prueba del servidor local o usa el carrito de ejemplo.' },
+  'not-a-cart': { title: 'Esta página no es un carrito compatible', body: 'Abre tu cesta en AliExpress España (es.aliexpress.com/p/shoppingcart/index.html) o usa el carrito de ejemplo.' },
   empty: { title: 'El carrito está vacío', body: 'Añade productos al carrito y vuelve a analizarlo.' },
   assisted: { title: 'Modo asistido en AliExpress', body: 'La lectura automática del carrito real aún no está validada. Mientras tanto, prueba con el carrito de ejemplo.' },
   error: { title: 'No se ha podido leer la página', body: 'Recarga la pestaña del carrito y vuelve a intentarlo.' },
@@ -43,6 +45,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [snapshot, setSnapshot] = useState<CartSnapshot>();
   const [source, setSource] = useState<'fixture' | 'aliexpress' | 'demo'>();
+  const [manual, setManual] = useState<ManualOffer[]>([]);
   const [locked, setLocked] = useState<string[]>([]);
   const [data, setData] = useState<AnalyzeResponse>();
   const [view, setView] = useState<View>('plans');
@@ -60,47 +63,81 @@ export function App() {
     const id = ++request.current;
     setPhase({ kind: 'analyzing' });
     try {
-      const response = await api.analyze(s.apiBase, snap, { ...s.constraints, lockedLineIds: lockedIds });
+      const response = await api.analyze(s.apiBase, snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress');
       if (id !== request.current) return;
       setData(response);
       setSelectedPlanId(response.result.plans[0]?.id);
       setPhase({ kind: 'ready' });
-      setOnline(true);
+      setOnline(!response.offline);
     } catch (error) {
       if (id !== request.current) return;
       const offline = error instanceof ApiError && error.offline;
       if (offline) setOnline(false);
+      setData(undefined);
       setPhase({ kind: 'problem', action: 'retry',
         title: offline ? 'El servidor local no responde' : 'No se ha podido analizar el carrito',
         body: offline ? 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' : (error as Error).message });
     }
-  }, []);
+  }, [manual, source]);
 
   // Al cambiar restricciones o bloqueos, se vuelve a analizar el mismo carrito (sin releer la página).
   useEffect(() => {
     if (!snapshot || !loaded) return;
+    request.current++;
     const t = setTimeout(() => void analyze(snapshot, locked, settings), 250);
     return () => clearTimeout(t);
   }, [snapshot, locked, settings, loaded, analyze]);
 
   const start = (snap: CartSnapshot, from: typeof source) => {
-    setLocked([]); setData(undefined); setView('plans'); setSource(from); setSnapshot(snap);
+    setManual([]); setLocked([]); setData(undefined); setView('plans'); setSource(from); setSnapshot(snap);
   };
 
   const captureFromTab = async () => {
+    const captureId = ++request.current;
+    setSnapshot(undefined); setData(undefined);
     setPhase({ kind: 'capturing' });
     try {
       const response = await chrome.runtime.sendMessage<{ type: 'capture-cart' }, CaptureResponse>({ type: 'capture-cart' });
+      if (captureId !== request.current) return;
       if (!response.ok) {
+        void api.clearOptimizedCart(settings.apiBase);
         const p = CAPTURE_PROBLEMS[response.reason];
         setPhase({ kind: 'problem', ...p, action: 'demo' });
         return;
       }
       start(response.snapshot, response.source);
     } catch {
+      if (captureId !== request.current) return;
+      void api.clearOptimizedCart(settings.apiBase);
       setPhase({ kind: 'problem', ...CAPTURE_PROBLEMS.error, action: 'demo' });
     }
   };
+
+  // Un clic en la barra basta, tanto con el panel abierto como al arrancarlo.
+  useEffect(() => {
+    if (!loaded || !inExtension) return;
+    let active = true;
+    let key = '';
+    let consumed = 0;
+    async function consume() {
+      const click = (await chrome.storage.session.get(key))[key] as { at: number; tabId: number } | undefined;
+      if (!active || !click || click.at <= consumed) return;
+      consumed = click.at;
+      await chrome.storage.session.remove(key);
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (active && Date.now() - click.at < 10000 && tab?.id === click.tabId) await captureFromTab();
+    }
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (changes[key]?.newValue) void consume();
+    };
+    void chrome.windows.getCurrent().then(window => {
+      if (!active) return;
+      key = 'optimize:' + window.id;
+      chrome.storage.session.onChanged.addListener(changed);
+      void consume();
+    });
+    return () => { active = false; chrome.storage.session.onChanged.removeListener(changed); };
+  }, [loaded, settings.apiBase]);
 
   const useDemoCart = async () => {
     setPhase({ kind: 'capturing' });
@@ -119,19 +156,25 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand"><span className="logo" aria-hidden>◆</span> AliCart</div>
+        <div className="brand"><span className="logo" aria-hidden>◆</span> TrimCart</div>
         <ServerPill online={online} />
       </header>
 
-      <div className="demo-note" role="note">Demo: las ofertas de otras tiendas son <b>datos sintéticos</b>, no precios reales.</div>
+      <div className="demo-note" role="note">
+        {data ? <>Origen de ofertas: <b>{data.label}</b>.</> : <>Modo asistido · demo con <b>datos sintéticos</b></>}
+        {' '}· Nivel fiscal C, sin estimación aduanera.
+      </div>
+      <details open={!snapshot && !inExtension}><summary>Producto individual</summary>
+        <Product settings={settings} connected={setOnline} />
+      </details>
 
       <div className="actions">
         {inExtension && <button className="primary" disabled={busy} onClick={() => void captureFromTab()}>
-          {phase.kind === 'capturing' ? 'Leyendo carrito…' : snapshot ? 'Volver a leer el carrito' : 'Analizar carrito'}</button>}
+          {phase.kind === 'capturing' ? 'Leyendo carrito…' : snapshot ? 'Volver a optimizar' : 'Optimizar cesta'}</button>}
         <button className={inExtension ? 'secondary' : 'primary'} disabled={busy} onClick={() => void useDemoCart()}>Usar carrito de ejemplo</button>
       </div>
 
-      {phase.kind === 'idle' && !snapshot && <Intro apiBase={settings.apiBase} />}
+      {phase.kind === 'idle' && !snapshot && <details><summary>Cómo comparar un carrito</summary><Intro apiBase={settings.apiBase} /></details>}
       {phase.kind === 'problem' && (
         <div className="problem" role="alert">
           <strong>{phase.title}</strong>
@@ -143,6 +186,7 @@ export function App() {
       {snapshot && (
         <>
           <Summary data={data} analyzing={phase.kind === 'analyzing'} snapshot={snapshot} source={source} />
+          {phase.kind === 'ready' && data && <Winners data={data} />}
           <nav className="tabs" role="tablist">
             {(['plans', 'products', 'settings'] as const).map(v => (
               <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'tab on' : 'tab'} onClick={() => setView(v)}>
@@ -151,13 +195,13 @@ export function App() {
             ))}
           </nav>
           {view === 'plans' && data && <Plans data={data} selectedId={selectedPlanId} onSelect={setSelectedPlanId} />}
-          {view === 'products' && <Products snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
+          {view === 'products' && <Products manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
             onToggleLock={id => setLocked(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))} />}
           {view === 'settings' && <Preferences settings={settings} update={update} />}
         </>
       )}
-      {!snapshot && <details className="server-settings"><summary>Servidor local</summary>
-        <ApiBaseField settings={settings} update={update} /></details>}
+      {!snapshot && <details className="server-settings"><summary>Preferencias y servidor local</summary>
+        <Preferences settings={settings} update={update} /></details>}
     </div>
   );
 }
@@ -173,7 +217,7 @@ function Intro({ apiBase }: { apiBase: string }) {
       <h1>¿Te sale más barato en otra tienda?</h1>
       <ol>
         <li>Abre tu carrito. Para la demo: <a href={`${apiBase}/demo/carrito-aliexpress`} target="_blank" rel="noreferrer">carrito de prueba</a>.</li>
-        <li>Pulsa <b>Analizar carrito</b>. Solo se leen los productos, nunca tus datos de pago ni tu dirección.</li>
+        <li>Pulsa <b>Optimizar cesta</b>. Solo se leen los productos, nunca tus datos de pago ni tu dirección.</li>
         <li>Compara el total con envío por tienda y elige. La extensión no compra ni paga nada por ti.</li>
       </ol>
     </section>
@@ -192,16 +236,30 @@ function Summary({ data, analyzing, snapshot, source }: { data: AnalyzeResponse 
         <div><span className="label">Mejor combinación</span><span className="value strong">{money(best?.totalCents)}</span></div>
       </div>
       {diff !== undefined && (diff > 0
-        ? <p className="savings">Ahorras <b>{money(diff)}</b> con envío incluido</p>
-        : <p className="savings neutral">Tu carrito actual ya es la mejor opción evaluada</p>)}
+        ? <p className="savings">Ahorras <b>{money(diff)} · {Math.round(100 * diff / original!.totalCents!)} %</b> con envío incluido</p>
+        : <p className="savings neutral">Se mantiene tu carrito con las preferencias actuales</p>)}
       <p className="fine">
         {analyzing ? 'Buscando alternativas…' : data ? <>
           {STATUS_LABELS[best?.status ?? 'incomplete']} · {data.result.evaluated} combinaciones evaluadas · {time(snapshot.capturedAt)}
-          {source === 'demo' ? ' · carrito de ejemplo' : source === 'fixture' ? ' · página de prueba' : ''}
+          {source === 'demo' ? ' · carrito de ejemplo' : source === 'fixture' ? ' · página de prueba' : source === 'aliexpress' ? ' · AliExpress España' : ''}
         </> : '—'}
       </p>
     </section>
   );
+}
+
+function Winners({ data }: { data: AnalyzeResponse }) {
+  const best = winningCart(data);
+  return <section className="direct">
+    <h2>{best.status === 'cheaper' ? 'Cesta optimizada' : best.status === 'unchanged' ? 'Mantén tu cesta'
+      : best.status === 'no-baseline' ? 'Alternativas sin ahorro confirmado' : 'Faltan costes o equivalencias'}</h2>
+    {best.links.map(item => <a key={item.lineId} href={item.url} target="_blank" rel="noreferrer">
+      {item.quantity} × {item.title} · {storeName(item.marketplaceId)} · {money(item.unitPriceCents)}/ud. ↗
+      <small>{Object.values(item.variant).join(' · ')}</small>
+    </a>)}
+    {best.status === 'cheaper' && !best.links.length && <span>Sin enlaces de compra verificados para esta propuesta.</span>}
+    <small>El carrito original sigue intacto.{data.sharedWithMcp ? ' Resultado disponible en el MCP durante 5 min.' : ''}</small>
+  </section>;
 }
 
 function storesOf(plan: PurchasePlan) { return [...new Set(plan.selections.map(s => s.offer.marketplaceId))]; }
@@ -216,7 +274,7 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
       // El carrito actual ya aparece en el resumen y en «Por tienda»: no repetirlo como propuesta.
       if (seen.has(plan.id) || (i > 0 && plan.id === original.id)) continue;
       seen.add(plan.id);
-      list.push({ plan, title: i === 0 ? 'Más barato' : KIND_LABELS[plan.kind] });
+      list.push({ plan, title: plan.status === 'incomplete' ? 'Costes pendientes' : i === 0 ? 'Más barato' : KIND_LABELS[plan.kind] });
     }
     return list;
   }, [result.plans, original.id]);
@@ -241,25 +299,57 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
         </div>
       </section>
 
-      {selected && <ShoppingList plan={selected} snapshot={snapshot} />}
+      {selected && <ShoppingList plan={selected} snapshot={snapshot} label={data.label} />}
       <Comparison data={data} />
     </div>
   );
 }
 
-function ShoppingList({ plan, snapshot }: { plan: PurchasePlan; snapshot: CartSnapshot }) {
+function planToMarkdown(plan: PurchasePlan, snapshot: CartSnapshot, label?: string): string {
+  const lines: string[] = [
+    `# AliCart Optimizer — Plan recomendado`,
+    `- **Total:** ${money(plan.totalCents)} (${STATUS_LABELS[plan.status]})`,
+  ];
+  if (label) lines.push(`- **Origen de datos:** ${label}`);
+  lines.push('');
   const byStore = new Map<MarketplaceId, PlanSelection[]>();
   for (const s of plan.selections) byStore.set(s.offer.marketplaceId, [...(byStore.get(s.offer.marketplaceId) ?? []), s]);
+  for (const [store, selections] of byStore) {
+    lines.push(`## ${storeName(store)}`);
+    for (const s of selections) {
+      const orig = snapshot.lines.find(l => l.lineId === s.lineId);
+      const price = s.offer.unitPriceCents !== undefined ? money(s.offer.unitPriceCents * s.quantity) : 'sin precio';
+      lines.push(`- ${s.quantity}× ${orig?.title ?? s.offer.title} — ${price} (${s.offer.url})`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n').trim();
+}
+
+function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot: CartSnapshot; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const byStore = new Map<MarketplaceId, PlanSelection[]>();
+  for (const s of plan.selections) byStore.set(s.offer.marketplaceId, [...(byStore.get(s.offer.marketplaceId) ?? []), s]);
+  const copyMd = async () => {
+    try {
+      await navigator.clipboard.writeText(planToMarkdown(plan, snapshot, label));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* sin permiso de portapapeles */ }
+  };
   return (
     <section>
-      <h2>Cómo comprarlo</h2>
+      <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+        <h2>Cómo comprarlo</h2>
+        <button className="link" type="button" onClick={() => void copyMd()}>{copied ? 'Copiado ✓' : 'Copiar Markdown'}</button>
+      </div>
       {plan.status === 'incomplete' && <p className="warn">Faltan costes por confirmar: este plan no se puede comparar todavía.</p>}
       {[...byStore].map(([store, selections]) => {
         const quotes = plan.quotes.filter(q => q.marketplaceId === store);
-        const shipping = quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0);
+        const shipping = !quotes.length ? undefined : quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0);
         const total = quotes.length ? quotes.reduce((sum, q) => sum + q.totalCents, 0) : undefined;
         return (
-          <div className="store" key={store}>
+          <div className={store === 'ebay-es' ? 'store ebay' : 'store'} key={store}>
             <div className="store-head">
               <strong>{storeName(store)}</strong>
               <span>{money(total)}<small> · envío {shipping === 0 ? 'gratis' : money(shipping)} · {quotes.length} {quotes.length === 1 ? 'pedido' : 'pedidos'}</small></span>
@@ -273,7 +363,8 @@ function ShoppingList({ plan, snapshot }: { plan: PurchasePlan; snapshot: CartSn
                     <span className={`tag ${keep ? 'keep' : 'swap'}`}>{keep ? 'Mantener' : store === 'aliexpress' ? 'Cambiar vendedor' : 'Comprar aquí'}</span>
                     <span className="item">{s.quantity} × {s.offer.title}</span>
                     <span className="price">{money(s.offer.unitPriceCents === undefined ? undefined : s.offer.unitPriceCents * s.quantity)}</span>
-                    {!keep && <a className="open" href={s.offer.url} target="_blank" rel="noreferrer">Abrir oferta</a>}
+                    <small className="open">{'source' in s.offer ? String(s.offer.source) : 'Original'} · {Object.values(s.offer.variant).join(' · ')}</small>
+                    {!keep && productLink(s.offer.url) && <a className="open" href={productLink(s.offer.url)} target="_blank" rel="noreferrer">Abrir oferta</a>}
                   </li>
                 );
               })}
@@ -294,9 +385,10 @@ function Comparison({ data }: { data: AnalyzeResponse }) {
     { label: 'AliExpress, optimizado', plan: complete.find(p => storesOf(p).every(s => s === 'aliexpress')) },
   ];
   for (const m of marketplaces.filter(m => m.id !== 'aliexpress')) {
+    const status = result.original.coverage[m.id];
     const missing = snapshot.lines.filter(l => !(data.offersByLine[l.lineId] ?? []).some(o => o.marketplaceId === m.id && o.match === 'exact')).length;
     const plan = complete.find(p => storesOf(p).length === 1 && storesOf(p)[0] === m.id);
-    rows.push({ label: `Todo en ${m.name}`, ...(plan ? { plan } : {}), ...(!plan ? { note: missing ? `sin oferta para ${missing} de ${snapshot.lines.length}` : 'no comparable' } : {}) });
+    rows.push({ label: `Todo en ${m.name}`, ...(plan ? { plan } : {}), ...(!plan ? { note: status && !['ok','manual'].includes(status) ? COVERAGE_LABELS[status] : missing ? `sin oferta para ${missing} de ${snapshot.lines.length}` : 'no comparable' } : {}) });
   }
   rows.push({ label: 'Multitienda', plan: complete.find(p => storesOf(p).length > 1) });
   const coverage = result.original.coverage;
@@ -319,7 +411,7 @@ function Comparison({ data }: { data: AnalyzeResponse }) {
   );
 }
 
-function Products({ snapshot, data, planId, locked, onToggleLock }: { snapshot: CartSnapshot; data: AnalyzeResponse | undefined; planId: string | undefined; locked: string[]; onToggleLock: (id: string) => void }) {
+function Products({ manual, setManual, snapshot, data, planId, locked, onToggleLock }: { manual: ManualOffer[]; setManual: (v: ManualOffer[]) => void; snapshot: CartSnapshot; data: AnalyzeResponse | undefined; planId: string | undefined; locked: string[]; onToggleLock: (id: string) => void }) {
   const plan = data?.result.evaluatedPlans.find(p => p.id === planId) ?? data?.result.plans[0];
   return (
     <section className="stack">
@@ -328,37 +420,42 @@ function Products({ snapshot, data, planId, locked, onToggleLock }: { snapshot: 
         const swap = chosen && !isOriginal(chosen, line) ? chosen.offer : undefined;
         const offers = data?.offersByLine[line.lineId] ?? [];
         const isLocked = locked.includes(line.lineId);
+        const extra = line as CartLine & { shippingCents?: number; importDutyNotice?: boolean };
+        const q = encodeURIComponent((line.gtin || (line.mpn ? [line.brand, line.mpn].filter(Boolean).join(' ') : line.title)).slice(0, 80));
         return (
           <article className="line" key={line.lineId}>
             <div className="line-head">
               <div>
                 <strong>{line.title}</strong>
-                <span className="muted">{[...Object.entries(line.variant).map(([k, v]) => `${k}: ${v}`), `${line.quantity} ud.`].join(' · ')}</span>
+                <span className="muted">{[
+                  ...Object.entries(line.variant).map(([k, v]) => `${k}: ${v}`),
+                  `${line.quantity} ud.`,
+                  ...(extra.shippingCents !== undefined ? [extra.shippingCents === 0 ? 'envío gratis' : `envío ${money(extra.shippingCents)}`] : []),
+                  ...(extra.importDutyNotice ? ['cargos de importación'] : []),
+                  ...(line.selected ? [] : ['sin seleccionar']),
+                ].join(' · ')}</span>
               </div>
               <span className="price">{money(line.unitPriceCents)}</span>
             </div>
             {swap ? <p className="reco">→ {storeName(swap.marketplaceId)} a {money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
+            <p className="fine">
+              Buscar alternativa:{' '}
+              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress ES ↗</a> ·{' '}
+              <a href={`https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1`} target="_blank" rel="noreferrer">eBay ES ↗</a> ·{' '}
+              <a href={`https://www.amazon.es/s?k=${q}`} target="_blank" rel="noreferrer">Amazon ES ↗</a>
+            </p>
             <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> No cambiar este producto</label>
+            <Manual offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
+              setManual([...manual.filter(o => o.lineId !== line.lineId), ...next.map(o => ({ ...o, lineId: line.lineId }))])} />
             {offers.length > 0 && <details>
               <summary>{offers.length} {offers.length === 1 ? 'oferta encontrada' : 'ofertas encontradas'}</summary>
-              <ul className="offers">{offers.map(o => <OfferRow key={o.marketplaceId + o.productId} offer={o} />)}</ul>
+              <OfferGroups offers={offers} />
             </details>}
           </article>
         );
       })}
     </section>
-  );
-}
-
-function OfferRow({ offer }: { offer: Offer }) {
-  const extra = [offer.conditions?.includes('amazon-prime') ? 'requiere Prime' : undefined, offer.shipFrom ? `desde ${offer.shipFrom}` : undefined].filter(Boolean);
-  return (
-    <li className={offer.match === 'rejected' ? 'rejected' : ''}>
-      <span>{storeName(offer.marketplaceId)} · {money(offer.unitPriceCents)}{offer.unitPriceCents === undefined ? ' (precio no visible)' : ''}{extra.length ? ` · ${extra.join(' · ')}` : ''}</span>
-      <span className={`match ${offer.match}`}>{MATCH_LABELS[offer.match]}</span>
-      {offer.match !== 'exact' && offer.matchReasons?.length ? <small>{offer.matchReasons.join('; ')}</small> : null}
-    </li>
   );
 }
 

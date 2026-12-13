@@ -1,0 +1,155 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const client = new Client({ name: 'test', version: '1' });
+beforeAll(async () => {
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ['--import','tsx','src/index.ts','--extension'],
+    env: { ALICART_PORT: '0', ALIEXPRESS_APP_KEY: '', ALIEXPRESS_APP_SECRET: '', EBAY_CLIENT_ID: '', EBAY_CLIENT_SECRET: '' } }));
+});
+afterAll(() => client.close());
+const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+const product = { title: 'SINTÉTICO Z', brand: 'A', mpn: 'Z', packSize: 1, condition: 'new' };
+const offer = { ...product, marketplaceId: 'amazon-es', url: 'https://example.invalid/z', unitPriceCents: 90 };
+it('expone ocho herramientas con esquema y evidencia C', async () => {
+  const { tools } = await client.listTools();
+  expect(tools).toHaveLength(8);
+  expect(tools.every(t => t.annotations?.readOnlyHint === (t.name !== 'open_aliexpress_review') && t.outputSchema)).toBe(true);
+  expect((await call('get_status')).structuredContent).toMatchObject({ fiscalLevel: 'C', marketplaces: expect.arrayContaining([expect.objectContaining({ mode: 'synthetic' })]) });
+});
+it('reproduce demo_cart con descartes y resumen', async () => {
+  const { contents } = await client.readResource({ uri: 'alicart://demo_cart' });
+  const resource = contents[0]!;
+  if (!('text' in resource)) throw new Error('Recurso sin texto');
+  const result = await call('analyze_cart', JSON.parse(resource.text));
+  expect(result.content).toContainEqual(expect.objectContaining({ text: expect.stringContaining('Ahorro') }));
+  expect(result.structuredContent).toMatchObject({ label: 'SINTÉTICO', offersByLine: { l1: expect.arrayContaining([expect.objectContaining({ match: 'rejected' })]) } });
+});
+it('no hereda portes de Amazon ni confunde precio ausente con cero', async () => {
+  for (const extra of [offer, { ...offer, unitPriceCents: undefined, shippingCents: 0 }]) {
+    expect((await call('compare_product', { product, customOffers: [extra] })).structuredContent).toMatchObject({ cheapest: null });
+  }
+});
+it('optimiza cantidades y portes solo con ofertas aportadas', async () => {
+  const result = await call('optimize_with_custom_offers', { lines: [{ ...product, quantity: 2, unitPriceCents: 120, shippingCents: 10 }],
+    customOffers: [{ ...offer, shippingCents: 20 }] });
+  expect(result.structuredContent).toMatchObject({ label: 'MANUAL', result: { original: { totalCents: 250 }, plans: expect.arrayContaining([expect.objectContaining({ totalCents: 200 })]) } });
+});
+it('rechaza divisas, URL insegura y línea desconocida sin filtrar entrada privada', async () => {
+  for (const extra of [{ currency: 'USD' }, { url: 'javascript:void(0)' }, { lineId: 'privado' }]) {
+    const result = await call('compare_product', { product, customOffers: [{ ...offer, ...extra }] });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('privado');
+  }
+});
+it('compatible requiere permiso general y aprobación individual, un pack distinto nunca gana', async () => {
+  const base = { title: 'SINTÉTICO Z', packSize: 1, condition: 'new' };
+  const alternative = { ...base, url: offer.url, marketplaceId: 'amazon-es', unitPriceCents: 90, shippingCents: 0 };
+  for (const [allowCompatible, approved, packSize, wins] of [
+    [false,true,1,false], [true,false,1,false], [true,true,1,true], [true,true,2,false],
+  ] as const) {
+    const result = await call('compare_product', { allowCompatible, product: base, customOffers: [{ ...alternative, approved, packSize }] });
+    expect(result.structuredContent).toMatchObject({ cheapest: wins ? { totalCents: 90 } : null });
+  }
+});
+it('filtra alternativas por origen UE, Prime y portes, incluso más allá de tres resultados', async () => {
+  const customOffers = [1,2,3,4,5,6].map(n => ({ ...offer, unitPriceCents: n, shipFrom: n === 1 ? 'CN' : 'ES',
+    conditions: n === 2 ? ['amazon-prime'] : [], shippingCents: n <= 2 || n === 6 ? 0 : 100 - n }));
+  const result = await call('compare_product', { product, customOffers, euOnly: true, asOf: '2026-12-01T12:00:00Z' });
+  expect(result.structuredContent).toMatchObject({ cheapest: { totalCents: 6 } });
+});
+
+const lines = [{ title: 'SINTÉTICO Z', quantity: 2, variant: { color: 'azul' }, url: 'https://es.aliexpress.com/item/123.html?tracking=remove' }];
+const original = { totalCents: 1500, surchargeCents: 300 };
+const alternative = { totalCents: 1600, surchargeCents: 0 };
+const assisted = (args = {}) => call('assist_aliexpress', { synthetic: true, lines, ...args });
+it('el prompt guía al agente y la verificación interrumpe el flujo sin exponer parámetros', async () => {
+  const prompt = await client.getPrompt({ name: 'comprar_en_aliexpress', arguments: { lista: 'dos unidades Z' } });
+  expect(JSON.stringify(prompt)).toContain('assist_aliexpress');
+  const response = await assisted({ blocked: true, original, alternative, originalAgain: original, sameContext: true });
+  expect(response.structuredContent).toMatchObject({ step: 'verification', source: 'SINTÉTICO', lines: [{ quantity: 2, variant: { color: 'azul' } }] });
+  expect(response.structuredContent).not.toHaveProperty('savingsCents');
+  expect(JSON.stringify(response)).not.toContain('tracking');
+});
+it('solo devuelve enlaces de producto públicos de AliExpress', async () => {
+  for (const url of ['https://aliexpress.com.example.org/item/123.html', 'https://es.aliexpress.com/checkout', 'https://user@es.aliexpress.com/item/123.html']) {
+    const response = await assisted({ lines: [{ ...lines[0], url }] });
+    expect(response.structuredContent).toMatchObject({ step: 'find_items' });
+    expect(JSON.stringify(response)).not.toContain(url);
+  }
+});
+it('retoma A/B/A sin atribuir categorías ni sumar dos veces un menor recargo', async () => {
+  for (const [step, args] of Object.entries({
+    original: {}, alternative: { original }, repeat: { original, alternative },
+    confirm: { original, alternative, originalAgain: original },
+    unstable: { original, alternative, originalAgain: alternative, sameContext: true },
+  })) {
+    const result = await assisted(args);
+    expect(result.structuredContent).toMatchObject({ step });
+    expect(result.structuredContent).not.toHaveProperty('savingsCents');
+  }
+  const result = await assisted({ original, alternative, originalAgain: original, sameContext: true });
+  expect(result.structuredContent).toMatchObject({ step: 'compared', savingsCents: -100, surchargeSavingsCents: 300, groups: 'unknown' });
+});
+it('la ausencia de recargo no implica cero y un recargo incluido no puede exceder el total', async () => {
+  const result = await assisted({ original, alternative: { totalCents: 1400 }, originalAgain: original, sameContext: true });
+  expect(result.structuredContent).toMatchObject({ savingsCents: 100 });
+  expect(result.structuredContent).not.toHaveProperty('surchargeSavingsCents');
+  expect((await assisted({ original: { totalCents: 1, surchargeCents: 2 } })).isError).toBe(true);
+});
+
+it('conecta la página local con el MCP, aísla el origen y permite borrar importes', async () => {
+  const page = await call('open_aliexpress_review', { title: '</script><img src=x>', lines, synthetic: true });
+  const { url, reviewId } = page.structuredContent as { url: string; reviewId: string };
+  const read = () => call('get_aliexpress_review', { reviewId });
+  const html = await (await fetch(url)).text();
+  expect(html).not.toContain('<img src=x>');
+  expect(html).not.toContain('tracking=remove');
+  expect((await read()).structuredContent).toMatchObject({ step: 'pending' });
+  const headers = { 'content-type': 'application/json', origin: new URL(url).origin };
+  const body = JSON.stringify({ original, alternative, originalAgain: original, sameContext: true });
+  expect((await fetch(url, { method:'POST', headers: { ...headers, origin:'https://example.invalid' }, body })).status).toBe(403);
+  expect((await fetch(url, { method:'POST', headers, body:'{}' })).status).toBe(400);
+  expect((await fetch(url, { method:'POST', headers, body })).status).toBe(200);
+  expect((await read()).structuredContent).toMatchObject({ source: 'SINTÉTICO', step: 'compared', savingsCents: -100, surchargeSavingsCents: 300 });
+  expect((await fetch(url, { method:'DELETE', headers })).status).toBe(204);
+  expect((await read()).structuredContent).not.toHaveProperty('observed');
+});
+it('no acepta URLs de búsqueda de otros sitios ni rutas de pago', async () => {
+  for (const link of ['https://example.invalid/w/wholesale-abc.html','https://www.aliexpress.com/checkout']) {
+    expect((await call('open_aliexpress_review',{ title:'SINTÉTICO', lines:[{ ...lines[0], searchUrls:[link] }] })).isError).toBe(true);
+  }
+});
+
+it('SINTÉTICO · devuelve únicamente la sustitución ganadora, también desde la extensión', async () => {
+  const input = { ...product, lineId:'one', quantity:2, unitPriceCents:200, shippingCents:0 };
+  const winner = { ...offer, url:'https://www.amazon.es/dp/SINTETICO1?tag=remove', shippingCents:50 };
+  const customOffers = [winner, { ...offer, url:'https://www.amazon.es/dp/SINTETICO2', unitPriceCents:1 },
+    { ...winner, unitPriceCents:10, packSize:2, url:'https://www.amazon.es/dp/SINTETICO3' }];
+  const expected = { status:'cheaper', totalCents:230, savingsCents:170,
+    links:[expect.objectContaining({ url:'https://www.amazon.es/dp/SINTETICO1', quantity:2 })] };
+  const direct = await call('analyze_cart', { lines:[input], customOffers });
+  expect(direct.structuredContent).toMatchObject({ optimizedCart: expected });
+  expect(JSON.stringify(direct.content)).not.toContain('SINTETICO2');
+  const current = async () => (await call('get_optimized_cart')).structuredContent as { port: number; cart: unknown };
+  const { port } = await current();
+  const url = 'http://127.0.0.1:' + port + '/api/analyze';
+  const body = JSON.stringify({ demo:false, snapshot:{ lines:[{ ...input, productId:'a', marketplaceId:'aliexpress',
+    url:'https://www.aliexpress.com/item/123.html' }] }, customOffers });
+  const post = (origin: string, value = body) => fetch(url,{ method:'POST', headers:{ origin,'content-type':'application/json' }, body:value });
+  await post('http://localhost:3000');
+  expect((await current()).cart).toBeNull();
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  expect((await post(origin)).status).toBe(200);
+  expect((await current()).cart).toMatchObject(expected);
+  await post(origin,'{}');
+  expect((await current()).cart).toBeNull();
+});
+it('SINTÉTICO · no presenta URLs ficticias ni ganadores sin portes', async () => {
+  const demo = await client.readResource({uri:'alicart://demo_cart'});
+  const data = demo.contents[0]!;
+  if (!('text' in data)) throw Error('sin texto');
+  expect((await call('analyze_cart',JSON.parse(data.text))).structuredContent).toMatchObject({optimizedCart:{links:[]}});
+  expect((await call('analyze_cart',{lines:[product],customOffers:[offer]})).structuredContent)
+    .toMatchObject({optimizedCart:{status:'incomplete',links:[]}});
+});

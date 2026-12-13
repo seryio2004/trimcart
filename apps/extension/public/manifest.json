@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "AliCart Optimizer (demo)",
+  "name": "TrimCart — Optimizador de carrito",
   "version": "0.1.0",
-  "description": "Compara tu carrito con otras tiendas y propone la combinación más barata. Demo con datos SINTÉTICOS.",
+  "description": "Lee tu carrito de AliExpress España, compara alternativas entre tiendas y propone la combinación más barata.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
   "optional_host_permissions": ["https://*.aliexpress.com/*", "https://www.amazon.es/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidepanel.html" },
-  "action": { "default_title": "Abrir AliCart Optimizer" },
+  "action": { "default_title": "Optimizar cesta" },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
 }

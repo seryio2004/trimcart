@@ -80,3 +80,111 @@ Flujo de demo: (1) `npm run demo`, (2) abrir Chrome con la extensión cargada, (
 - eBay Browse API: requiere credenciales del usuario (`Client ID` + proxy backend).
 - `npm run package` requiere `zip` instalado en el sistema.
 - Siguiente paso disponible sin G0: integración optimizer ↔ Side Panel (pasar OptimizationResult real al componente React, hoy usa datos mock).
+
+**2026-11-25 (claude): oleada 2 — integración eBay Browse API (W2-ebay) delegada.**
+- Las credenciales (`App ID`/`Client ID` y `Cert ID`/`Client Secret`) solo puede obtenerlas el usuario registrándose en
+  eBay Developers Program y aceptando el API License Agreement; ningún agente crea cuentas ni acepta términos por él.
+- W2-ebay-impl (gpt): proveedor `ebay` en `apps/api` (OAuth client credentials, Browse API `EBAY_ES`, sandbox/producción,
+  credenciales solo por variables de entorno `.env` no versionado, caché y presupuesto de llamadas, fallback SINTÉTICO).
+- W2-ebay-doc (gemini): `docs/ebay-credenciales.md` (guía paso a paso) + verificación de cláusulas pendientes del License Agreement.
+**2026-11-25 (gemini): W2-ebay-doc entregado sin commit.**
+- Creado `docs/ebay-credenciales.md`: guía paso a paso en español alineada con `apps/api/.env.example` y `apps/api/src/ebay-check.ts` (alta en `developer.ebay.com`, creación de keysets Sandbox/Production, ubicación de `App ID (Client ID)` y `Cert ID (Client Secret)`, requisito de *Marketplace Account Deletion* y exención *Not persisting eBay data* para Production, límites de 5.000 req/día y *Application Growth Check*, configuración de `apps/api/.env`, verificación con `npm run ebay:check -w apps/api` y advertencia de no versionar ni compartir `.env`).
+- Actualizada únicamente la sección **2.3** de `docs/discovery-marketplaces.md` con fuentes primarias consultadas el 2026-11-25 (`developer.ebay.com/join/api-license-agreement`, `marketplace-account-deletion`, `buy-requirements.html`):
+  - **Caché/frescura:** anuncios ≤ 6 h y otro *eBay Content* ≤ 24 h (divulgar desfase si no es en vivo; borrar anuncios retirados).
+  - **Extensión + proxy backend y comparador:** sin prohibición expresa a extensiones en fuentes consultadas, pero `Cert ID` debe permanecer en servidor; **hallazgo UX crítico:** *Public Display* prohíbe mezclar (*co-mingle*) *eBay Content* con anuncios de terceros — debe mostrarse **visualmente aislado**; distribución a terceros exige sublicencia acotada con eBay como tercero beneficiario.
+  - **Atribución y enlaces:** usar `itemWebUrl`, enlace a política de privacidad si se muestra *eBay Content*/vendedor (`seller.username`), restricciones de marca/logos.
+  - Mantenidos como **`PENDIENTE DE VERIFICAR`**: requisitos exactos de logotipo para consumo solo-lectura de `Browse API` sin *Order/Checkout* ni *EPN*, encaje jurídico definitivo de *Public Display* en distribución pública multiusuario y validación operativa real E12 en `EBAY_ES`.
+
+**2026-11-25 (gpt/Codex): W2-ebay-impl entregado sin commit.**
+- Implementado `apps/api/src/ebay.ts`: proveedor Browse oficial, OAuth client credentials con token
+  privado en memoria/renovación anticipada y una sola emisión concurrente; secreto exclusivamente
+  desde `EBAY_CLIENT_ID`/`EBAY_CLIENT_SECRET`. Entorno sandbox predeterminado, producción explícita,
+  marketplace `EBAY_ES` predeterminado. Lector opcional mínimo de `apps/api/.env`, sin dependencias,
+  sin expansión de variables y con prioridad del entorno; `.env.example` sin valores reales y
+  excepción local de gitignore para poder versionar únicamente ese ejemplo.
+- Consultas mínimas GTIN → marca+MPN → título normalizado, `limit=3`, filtro FIXED_PRICE,
+  cabecera de marketplace; no se envían carrito, cantidades, variantes, URLs, buyer context ni
+  datos personales. Mapeo explícito de campos documentados: precio EUR entero, país, vendedor,
+  estado, URL sin query y fecha de entrega. No se copian identificadores/pack/variante de la
+  consulta como evidencia del resultado. Precio oculto/ausente, moneda no EUR y portes desconocidos
+  permanecen ausentes; cero solo explícito. Sin IVA/aranceles añadidos ni conversión de moneda.
+- `Offer` no tiene portes/porcentaje de feedback: se conservan como metadatos locales del subtipo
+  `EbayOffer` (`shippingCents`, `conditionText`, `sellerFeedbackPercentage`), sin cambiar el core ni
+  convertir porcentaje en estrellas. Modo real excluye reglas eBay SINTÉTICAS del optimizer:
+  no se presentan totales finales completos sin cotización verificable. Matching conservador.
+- Caché de ofertas 60 s y máximo 200 consultas, almacena solo datos mapeados. Presupuesto de
+  5 llamadas por análisis **incluye OAuth**; cuota local de 4.900 llamadas/día UTC por instancia,
+  incluidos fallos. Límite en memoria: reinicios/otros procesos/otras apps no quedan coordinados.
+  Timeout 10 s, redirecciones bloqueadas, sin reintentos; error/429 devuelve cobertura `error` y
+  consulta sin ofertas, pausa 60 s, sin cuerpos ni excepciones upstream en logs/respuestas.
+- Integrado en `/api/offers`, `/api/analyze`, `/api/marketplaces`: eBay publica `mode: synthetic`
+  o `ebay-api` y `env`. Sin credenciales mantiene catálogo SINTÉTICO; con credenciales fallidas
+  no lo sustituye silenciosamente por ficción. Las otras tiendas continúan SINTÉTICAS.
+- `npm run ebay:check -w apps/api`: una búsqueda de prueba y OAuth necesario, resumen exclusivamente
+  de modo/entorno/estado/conteos. Probado sin credenciales: cero red, salida explicativa, código 1
+  esperado. Prueba autenticada y contraste ficha/checkout pendientes de credenciales del operador.
+- `apps/api/README.md` documenta configuración, mapeo, privacidad, límites y operación. Sin nuevas
+  dependencias; `package-lock.json` no requiere cambios. Contrato `packages/core/src/domain/types.ts`
+  intacto. Modificación documental limitada a este resumen obligatorio.
+- Verificación raíz: `npm run typecheck && npm test && npm run build` **VERDES**, **133 tests**
+  (106 core + 5 extensión + 22 API). 16 pruebas nuevas eBay: OAuth, TTL/cache, renovación y
+  concurrencia de token, GTIN/q, mapeo/ausencias, errores 429/401/500, excepciones saneadas,
+  presupuesto, contador diario/reset, fallback, endpoint y lector `.env`. Fetch inyectado/mockeado,
+  HTTP del endpoint también simulado; ninguna llamada de red en tests. Suite demo aislada del
+  entorno real para impedir llamadas accidentales aunque el operador exporte credenciales.
+
+**2026-12-13 (gemini):** creado backlog de traspaso para `astras 6.3` en `docs/TAREAS-ASTRAS-6.3.md`.
+- Objetivo definido por el usuario: producto open-source orientado a visibilidad/post viral en X (sin monetización)
+  que funcione en paralelo como **extensión Chrome MV3** (con modo zero-setup + selector libre de cualquier producto
+  con botón directo «Opción más barata» comparando AliExpress con otras páginas + ofertas manuales + pulido visual)
+  y como **servidor MCP (`apps/mcp`)** para agentes de IA sobre el mismo motor determinista `@cp/core`.
+- Incluye Fases 0–3 (integración real del Side Panel, `apps/mcp` con 4 herramientas de solo lectura y tests,
+  pulido de extensión y kit de lanzamiento `README.md` + `docs/LAUNCH-X.md`), respetando todas las reglas de
+  `ESPECIFICACION.md` y `AGENTS.md`. Sin cambios en código ni en `packages/core/src/domain/types.ts`.
+
+**2026-12-13 (gemini): adelantadas tareas base y kit de lanzamiento (sin commit).**
+- **API (`apps/api/src/app.ts`):** implementado `compareProduct()` y endpoint `POST /api/compare-product` (compara un producto libre elegido por el usuario en AliExpress frente a catálogo/eBay/`customOffers` manuales y devuelve la opción más barata verificada usando `@cp/core`). Añadido cliente `api.compareProduct()` en `apps/extension/src/sidepanel/api.ts`.
+- **Extensión (`apps/extension/src/sidepanel/App.tsx`):** banner de origen dinámico (`data.label`) + botón **«Copiar Markdown»** en `ShoppingList`.
+- **Documentación y lanzamiento X:** reescrito `README.md` (arquitectura `mermaid`, arranque en 60 s, principios técnicos) y creado `docs/LAUNCH-X.md` (3 *hooks*, guion de vídeo de 25 s, hilo de 4 tuits y checklist).
+- **Verificación:** `npm run typecheck && npm test && npm run build` **VERDES** (**136 tests**: 106 core + 5 extensión + 25 API, +3 tests nuevos para `compareProduct`). `npm run test:e2e` no pudo arrancar la API de prueba porque el puerto `8787` ya estaba ocupado localmente. Contrato `packages/core/src/domain/types.ts` intacto.
+- **Pendiente para `astras 6.3` (tareas complejas):** `T0.3` (modo *zero-setup* offline en extensión), `T1.1–T1.4` (servidor MCP `apps/mcp` + tests stdio), `T2.0–T2.3` (UI selector libre + botón «Opción más barata» + formulario de ofertas manuales + aislamiento visual de eBay) y `T2.4` (empaquetado ZIP + E2E con puerto 8787 libre).
+
+**2026-12-13 (gpt/Codex) — T0.3, T1.1–T1.4, T2.0–T2.4 y configuración MCP entregados en el árbol, sin commit.**
+
+- Extraída la comparación común en `apps/api/src/comparison.ts`. API, extensión sin servidor y MCP usan el mismo motor. El navegador no incluye OAuth ni código Node. La extensión vuelve a intentar la API en cada comparación y conserva los errores de validación.
+- Panel MV3 con selector por producto, GTIN o URL, captura del enlace de una ficha de AliExpress bajo acción del usuario, ofertas manuales por producto y línea, porcentaje de ahorro, motivos de descarte, secciones separadas de eBay y etiquetas de origen. El catálogo del selector libre es optativo. Una URL por sí sola no acredita identidad ni extrae precios. Se eliminan parámetros y fragmentos de los enlaces.
+- `apps/mcp` con SDK y Zod, binario `alicart-mcp`, cuatro herramientas de lectura y recurso `alicart://demo_cart`. La optimización manual funciona sin red. Las ofertas manuales son pedidos independientes y solo se indican portes cuando el usuario confirma todos los costes. Sin portes no heredan tarifas de demo. Una alternativa compatible requiere permiso y aprobación individual. Contrato del core intacto.
+- README con configuración, CI Node 22, pruebas con puertos efímeros y empaquetado con fflate sin comando zip. Comprobados `npm ci`, lint, typecheck, 143 pruebas Vitest (106 core, 25 API, 5 extensión, 7 MCP), build, package y 4 E2E Playwright. Una prueba carga la extensión descomprimida en Chromium y recalcula un carrito sin servidor. ZIP verificado contra los cinco archivos del build. Prueba stdio del binario compilado con datos SINTÉTICOS sin Prime, 46,38 € → 43,07 €.
+- Sin pruebas autenticadas ni compras. G0 de AliExpress sigue pendiente del operador y el nivel fiscal se mantiene en C. eBay probado con respuestas simuladas, sin validación de producción. Amazon.es y PcComponentes requieren aportación manual fuera de la demo. No se ha publicado ni distribuido el paquete.
+
+**2026-12-13 (gpt/Codex) — intento de prueba real G0, AliExpress España.** La portada mostró verificación CAPTCHA antes de acceder al carrito. Se detuvo la navegación automatizada, sin sortear la verificación, modificar líneas ni iniciar pedido. Sin cotizaciones reales comparables, grupos y ahorro fiscal desconocidos (nivel C). Para E04/E09 se necesita al operador con sesión legítima o capturas recortadas A/B/A de los importes, manteniendo referencias, variantes, cantidades y contexto. La reducción del recargo por sí sola no acredita menos grupos. Control separado SINTÉTICO sin Prime: artículos −332 céntimos, portes +1 céntimo, ahorro neto 331 céntimos, sin grupos confirmados. Typecheck y 143 pruebas Vitest verdes.
+
+**2026-12-13 (gpt/Codex) — MCP de compra conversacional asistida.** Añadidos el prompt `comprar_en_aliexpress` y la quinta herramienta de lectura `assist_aliexpress`. Genera una lista con variantes, packs, cantidades y enlaces públicos aportados, pausa ante verificación y retoma con observaciones manuales A/B/A reenviadas por el cliente. Exige contexto confirmado y estabilidad de la cesta original, distingue ahorro total y diferencia de recargo incluido, y conserva grupos desconocidos. Sin navegación, evasión de CAPTCHA, persistencia de sesiones, cambios de carrito, pedidos ni pagos. G0 sigue bloqueado, nivel C. README actualizado. Typecheck, 147 pruebas Vitest (11 MCP), build y lint verdes. Probados prompt y pausa del CLI compilado por stdio sin conexión a la tienda. Sin commit.
+
+**2026-12-13 (gpt/Codex) — prueba MCP con la lista del sampler ESP32-S3.** Ejecutado el binario compilado por stdio con `assist_aliexpress`. Lista manual de 27 líneas en `apps/mcp/examples/sampler-esp32.md` y entrada reutilizable en `sampler-esp32.json`, basadas en el diseño local del 29/10/2026, versión de pulsadores simples, cuatro salidas y batería. Resultado `find_items`: tres enlaces históricos sin verificar y 24 líneas pendientes de ficha. Estimación del diseño de 101–187 € en piezas, sin cotización, carrito ni ahorro fiscal observado. Typecheck y 147 pruebas verdes.
+
+**2026-12-13 (gpt/Codex) — revisión de compras desde el navegador y MCP.** Nuevas herramientas `open_aliexpress_review` y `get_aliexpress_review`. Página local en 127.0.0.1 con apertura opcional en el navegador, revisión por producto, enlaces públicos aportados, comparación A/B/A manual en EUR, borrado y caducidad en una hora. `npm run sampler` abre el ejemplo mediante un cliente stdio. Probado con la lista de 27 partidas y 32 enlaces en navegador compartido, sin consultar tiendas. Comprobados el envío, la recuperación, la inestabilidad de importes y el borrado en pruebas SINTÉTICAS. Typecheck, 149 tests Vitest, build, 5 E2E y lint verdes. El usuario añade productos en AliExpress y comunica los importes. No se automatizan carrito, pedidos, pagos ni verificación. G0 sigue bloqueado y no hay evidencia de ahorro fiscal ni validación por país. Sin commit.
+
+**2026-12-13 (gpt/Codex) — investigación de acceso y flujo directo extensión + MCP.** El icono «Optimizar cesta» abre el panel y dispara el análisis de la pestaña indicada mediante un aviso efímero. `--extension` sirve la API local desde el proceso MCP y permite consultar durante cinco minutos `get_optimized_cart`. La respuesta directa de `analyze_cart` incluye `optimizedCart.links` con las sustituciones exactas del plan seleccionado y sus cantidades. Las fichas de demo, búsquedas, sustituciones inciertas y planes incompletos no se publican como enlaces ganadores. Revisión A/B/A opcional fuera del flujo principal. Cerrado el proceso de revisión manual anterior.
+
+Investigación y fuentes en `apps/api/README.md`. El catálogo TOP documenta precios y enlaces, pero su guía está marcada como obsoleta. Adaptador experimental apagado por defecto y probado con respuestas SINTÉTICAS. La operación social de consulta de carrito requiere autorización y la de confirmación consultada se documenta para OK.ru. No se verificó acceso a una API general de escritura o cotización para compradores europeos. El CAPTCHA previo no se ha eludido. G0, captura real y modificación de carrito siguen bloqueados. Sin evidencia de ahorro fiscal. Prueba stdio del binario compilado con origen de extensión simulado, 331 céntimos de ahorro SINTÉTICO y cero enlaces ficticios publicados. Seis E2E verdes, incluido el aviso del icono simulado. Sin commit.
+Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build y package verdes. ZIP regenerado.
+
+**2026-12-13 (gpt/Codex) — instalación descomprimida comprobada.** El usuario confirma que ya ha resuelto la carga. Verificados por separado el ZIP extraído en una carpeta temporal y apps/extension/dist en dos perfiles limpios de Chromium 159. Los cinco archivos coinciden byte a byte. En ambos arrancaron el worker y el panel con la demo SINTÉTICA sin servidor (46,38 € → 43,07 €). Typecheck y 154 pruebas Vitest verdes. Sin cambios de código. Quedan la lectura y cotización reales G0, la validación del ahorro en cestas equivalentes y, para publicar como código abierto, elegir licencia.
+
+**2026-12-13 (gemini) — lectura real del carrito de AliExpress España implementada y verificada (sin commit).**
+- Con autorización explícita del operador, se añadieron dos productos de prueba en `es.aliexpress.com` (`1005007334673200` de tienda `4704089` y `1005013410896570` de tienda `1105388916`), se inspeccionó la estructura DOM real de `https://es.aliexpress.com/p/shoppingcart/index.html` (incluyendo estado seleccionado/deseleccionado y cesta vacía) y se retiraron ambos artículos al terminar, dejando la cesta vacía.
+- Implementado `ALIEXPRESS_SELECTORS` y `captureAliExpressCart` (función autocontenida inyectada por `activeTab` + `chrome.scripting.executeScript`) en `apps/extension/src/adapters/cart-capture.ts`: acota la lectura a `.cart-list` dentro de `.cart-wrap` para excluir `.cart-recommend` («Seguro que te gusta»), lee `productId`, `sellerId`, título, URL limpia sin parámetros/hash, variante (`.cart-product-sku`), cantidad (`.comet-v2-input-number-input`), estado de selección (`selected`) y precio unitario estrictamente en EUR (cualquier divisa distinta como USD o precio ausente queda `undefined`, nunca `0`).
+- Actualizados `apps/extension/src/background/index.ts`, `apps/extension/src/shared/messages.ts` (`toSnapshot` respeta `selected` e incluye selección en `fingerprint`) y `apps/extension/src/sidepanel/App.tsx` (etiqueta «AliExpress España» y aviso de línea «sin seleccionar»). Contrato `packages/core/src/domain/types.ts` y permisos MV3 intactos.
+- Verificación: `npm run typecheck && npm run lint && npm test && npm run build && npm run package && npm run test:e2e` **VERDES** (**157 tests Vitest**: 106 core + 15 MCP + 8 extensión + 28 API; **7 tests E2E Playwright**, incluido test real de DOM de `captureAliExpressCart`; ZIP regenerado).
+- Pendiente: búsqueda/cotización automática de alternativas reales para las líneas capturadas, demostración empírica de ahorro fiscal (nivel sigue en **C**) y validación de modificación asistida del carrito.
+
+**2026-12-13 (gemini) — investigación de estado del arte + captura de envío/importación + pasarela oficial AliExpress Open Platform (sin commit).**
+- **Investigación:** existen piezas sueltas (comerciales cerradas como AliHelper/AliPrice/Alitools con bases propias y enlaces de afiliado; scripts OSS como `toonvank/aliexpress-price-peek`, `joshwand/aliexpress-real-price-userscript`, `sysmesh/coupon-wizard-for-aliexpress`; optimizadores de cesta para Taobao/JD como `harrylabsj/cart-optimizer`; y MCPs como `justinritchie/aliexpress-mcp-server` basado en extracción de cookies y APIs MTOP internas). **No existe ningún proyecto open-source que combine extensión MV3 sin robo de cookies + optimizador determinista multitienda/envíos/aduanas UE + servidor MCP.**
+- **Captura real ampliada (`apps/extension`):** `captureAliExpressCart` ahora lee también `shippingCents` desde `.cart-product-ship-freight` (solo EUR o `0` explícito con «Envío gratis», nunca «a partir de…» ni USD) y `importDutyNotice` desde `.cart-product-block-tax` («cargos de importación»). `toSnapshot` los conserva para que `apps/api/src/comparison.ts` calcule el coste base real con envío. El Side Panel muestra envío, aviso de cargos de importación y enlaces públicos de búsqueda rápida (`AliExpress ES`, `eBay ES`, `Amazon ES`) por línea.
+- **Conector oficial AliExpress (`apps/api/src/aliexpress.ts`):** añadida compatibilidad con la pasarela oficial vigente `https://api-sg.aliexpress.com/sync` con firma `HMAC-SHA256` (`ALIEXPRESS_GATEWAY=open-platform`), cargador `.env` seguro (`loadAliEnv` en `apps/api/src/server.ts`) y variables documentadas en `apps/api/.env.example`. Sin credenciales activas no realiza llamadas de red.
+- **Verificación:** `npm run typecheck && npm run lint && npm test && npm run build && npm run package && npm run test:e2e` **VERDES** (**158 tests Vitest** + **7 E2E Playwright**; ZIP regenerado). Sigue pendiente probar contra API real con claves del operador (eBay y/o AliExpress Open Platform) y demostrar ahorro fiscal (nivel **C**).
+
+**2026-12-13 (gemini) — marca TrimCart, README renovado y publicación en GitHub (a petición del usuario).**
+- Renombrado visible a **TrimCart** en `README.md`, `apps/extension/public/manifest.json` y `apps/extension/src/sidepanel/App.tsx`.
+- Verificación completa verde (158 Vitest + 7 E2E Playwright + build + ZIP). Publicado en `git@github.com:seryio2004/trimcart.git` (`main`).

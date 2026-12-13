@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AliCart · Revisar cesta</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#172e29;font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1180px;margin:auto;padding:24px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #d5dad1}header b{font-size:21px;letter-spacing:-1px}header b:before{content:'◆';color:#197657;margin-right:8px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,44px);line-height:1.15;letter-spacing:-.04em;margin:10px 0}
+h2{font-size:20px;letter-spacing:-.03em}p,small{color:#52645f}small{font-size:13px}a{color:#12624e;font-weight:600;text-underline-offset:3px}
+.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:start;margin-top:24px}
+section,aside{background:white;border:1px solid #d8ded8;border-radius:16px;padding:22px;min-width:0}
+aside{position:sticky;top:15px}article{display:flex;align-items:start;gap:12px;padding:16px 0;border-top:1px solid #e3e7df}
+article div{min-width:0;overflow-wrap:anywhere;flex:1}article small{display:block;margin:3px 0 7px}
+article:has(:checked) b{text-decoration:line-through;color:#66746d}article a{font-size:14px;margin-right:14px}
+input,button,select{font:inherit;border:1px solid #cbd4ce;border-radius:8px;padding:10px;min-width:0;width:100%;background:#fafbf8;color:inherit}
+input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:#12624e;margin:3px 0}
+button{cursor:pointer;background:#12624e;color:white;font-weight:650;border:0}button.secondary{color:#435b52;background:transparent}
+input:focus,button:focus,a:focus{outline:3px solid #78bc9c}#filter{margin:16px 0}#badge{background:#d9ecdd;color:#184f38;font-size:12px;font-weight:700;border-radius:20px;padding:5px 12px}
+aside p{margin:8px 0 16px;font-size:14px}.fields{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:9px;align-items:center;margin:15px 0;font-size:13px}
+.fields input{font-size:16px}.check{display:flex;gap:10px;font-size:13px;margin:17px 0}
+#result{background:#143f35;border-radius:12px;padding:17px;color:#edfff3}#result strong{display:block;font-size:26px;letter-spacing:-.04em}
+#result small{color:#cee6d8;display:block;margin-top:6px}#result:empty{display:none}#error{color:#a73524}
+@media(max-width:850px){.grid{grid-template-columns:1fr}aside{position:static;grid-row:1}main,header{padding:14px}section,aside{padding:16px}}
+</style>
+<header><b>AliCart</b><span id="badge"></span><a href="https://www.aliexpress.com/" target="_blank" rel="noreferrer">Abrir AliExpress ↗</a></header>
+<main>
+<small id="expiry"></small><h1 id="heading"></h1>
+<p>Abre cada referencia y selecciona la variante en AliExpress. Tú añades los productos. Los enlaces y el stock están sin verificar.</p>
+<div class="grid">
+<section><div class="row"><h2>Lista de compra</h2><small id="progress"></small></div>
+<input type="search" id="filter" placeholder="Filtrar por nombre o variante" aria-label="Filtrar productos">
+<div id="items"></div></section>
+<aside><h2>¿Qué cesta cuesta menos?</h2>
+<p>Usa el total final en euros antes de pagar. Repite la primera cesta para detectar cambios. Si no ves un recargo desglosado, déjalo en blanco.</p>
+<form id="quotes">
+<div class="fields" id="fields"><span>Cesta</span><span>Total €</span><span>Recargo €</span></div>
+<label class="check"><input type="checkbox" required id="same">Confirmo los mismos productos, variantes, packs, cantidades, destino y promociones. Los recargos indicados ya están incluidos en el total.</label>
+<button>Comparar y enviar al agente</button>
+<button type="button" class="secondary" id="clear">Borrar importes</button>
+</form>
+<div id="error" role="alert"></div><div id="result" role="status"></div>
+<p>Solo se envían los importes y tu confirmación al MCP local. Las marcas de la lista duran hasta recargar. Si hay una verificación, complétala en AliExpress.</p>
+<small>Nivel fiscal C · Grupos aduaneros desconocidos. No se estiman tasas a partir del país ni del vendedor.</small>
+</aside></div></main>
+<script>
+const data=/*REVIEW_DATA*/;
+const el=id=>document.getElementById(id);
+function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+el('heading').textContent=data.title;
+el('badge').textContent=data.status.source+' · EUR';
+el('expiry').textContent='REVISIÓN LOCAL  /  Hasta las '+new Date(data.expiresAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const items=el('items');
+function progress(){el('progress').textContent=items.querySelectorAll(':checked').length+' de '+data.lines.length+' revisadas'}
+for(const line of data.lines){
+ const row=add(items,'article',''), check=add(row,'input',''), info=add(row,'div','');
+ check.type='checkbox';check.setAttribute('aria-label','Revisado '+line.title);check.onchange=progress;
+ add(info,'b',line.quantity+' × '+line.title+(line.packSize?' · pack de '+line.packSize:''));
+ add(info,'small',Object.entries(line.variant??{}).map(([k,v])=>k==='detalle'?v:k+' '+v).join(' · '));
+ const links=[line.url,...(line.searchUrls??[])].filter(Boolean);
+ links.forEach((url,i)=>{const a=add(info,'a',url===line.url?'Ver anuncio ↗':i?'Complemento '+i+' ↗':'Buscar en AliExpress ↗');a.href=url;a.target='_blank';a.rel='noreferrer noopener'});
+ if(!links.length){const button=add(info,'button','Copiar nombre para buscar');button.type='button';button.onclick=async()=>{try{await navigator.clipboard.writeText(line.title);button.textContent='Nombre copiado'}catch{button.textContent='Selecciona el nombre y cópialo'}}}
+}
+progress();
+el('filter').oninput=e=>{for(const row of items.children)row.style.display=row.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none'};
+const keys=['original','alternative','originalAgain'],names=['A · Original','B · Alternativa','A · Repetición'];
+const money=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n/100);
+for(const [i,key] of keys.entries()){
+ add(el('fields'),'b',names[i]);
+ for(const kind of ['totalCents','surchargeCents']){
+ const input=add(el('fields'),'input','');input.id=key+kind;input.inputMode='decimal';input.required=kind==='totalCents';input.placeholder=input.required?'0,00':'—';
+ input.setAttribute('aria-label',names[i]+(input.required?' total':' recargo'));
+ const value=data.status.observed?.[key][kind];if(value!==undefined)input.value=(value/100).toFixed(2).replace('.',',');
+ }}
+function show(s){
+ const box=el('result');box.replaceChildren();if(s.step==='pending')return;
+ if(s.step==='compared'){
+ const diff=s.savingsCents;
+ add(box,'strong',diff===0?'Mismo coste':(diff>0?'Ahorras ':'Pagas de más ')+money(Math.abs(diff)));
+ add(box,'div',money(s.observed.original.totalCents)+' → '+money(s.observed.alternative.totalCents));
+ add(box,'small',s.surchargeSavingsCents===undefined?'Recargo sin confirmar':'Recargo incluido (A − B) · '+money(s.surchargeSavingsCents));
+ }
+ add(box,'small',s.next);
+}
+show(data.status);el('same').checked=!!data.status.observed;
+function parse(id){
+ const value=el(id).value.trim();
+ if(!value&&!el(id).required)return undefined;
+ if(!/^\d{1,8}([.,]\d{1,2})?$/.test(value))throw Error('Indica euros con un máximo de dos decimales.');
+ const [euros,fraction='']=value.split(/[.,]/);return Number(euros)*100+Number(fraction.padEnd(2,'0'));
+}
+const form=el('quotes');
+form.oninput=e=>{el('result').replaceChildren();el('error').textContent='';if(e.target!==el('same'))el('same').checked=false};
+async function send(method,body){
+ el('error').textContent='';
+ try{
+ for(const control of form.elements)control.disabled=true;
+ const response=await fetch(location.pathname,{method,headers:{'Content-Type':'application/json'},credentials:'omit',body:JSON.stringify(body)});
+ if(!response.ok)throw Error(response.status===400?'Revisa los importes. El recargo incluido no puede superar el total.':'Revisión caducada o no disponible.');
+ if(method==='DELETE'){form.reset();el('result').replaceChildren()}else show(await response.json());
+ }catch(e){el('error').textContent=e.message}finally{for(const control of form.elements)control.disabled=false}
+}
+form.onsubmit=e=>{e.preventDefault();try{
+ const body={sameContext:el('same').checked};
+ for(const k of keys)body[k]={totalCents:parse(k+'totalCents'),surchargeCents:parse(k+'surchargeCents')};
+ send('POST',body);
+}catch(error){el('error').textContent=error.message}};
+el('clear').onclick=()=>send('DELETE');
+</script></html>

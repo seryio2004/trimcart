@@ -1,0 +1,2 @@
+# El ejemplo no contiene credenciales y debe poder versionarse.
+!.env.example

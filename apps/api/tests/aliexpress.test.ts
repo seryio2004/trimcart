@@ -1,0 +1,57 @@
+import { it, expect, vi } from 'vitest';
+import { AliCatalog } from '../src/aliexpress';
+import { analyze } from '../src/comparison';
+import { demoSnapshot } from '../src/catalog';
+import { winningCart } from '../src/winners';
+
+const env = { ALIEXPRESS_LEGACY_TOP:'enabled', ALIEXPRESS_APP_KEY:'SINTETICO-app', ALIEXPRESS_APP_SECRET:'SINTETICO-secret' };
+const item = { product_title:'SINTÉTICO ESP32', product_id:123, target_sale_price:'3.02', target_sale_price_currency:'EUR',
+  product_detail_url:'https://www.aliexpress.com/item/123.html?tracking=remove', promotion_link:'https://example.invalid/affiliate' };
+const response = () => Response.json({ aliexpress_affiliate_product_query_response:{ resp_result:{resp_code:200,
+  result:{products:{ product:[item,{...item,target_sale_price_currency:'USD'},{...item,product_detail_url:'https://fake.invalid/item/123.html'}] }} } } });
+const snapshot = demoSnapshot();
+snapshot.lines = [snapshot.lines[0]!];
+it('SINTÉTICO · consulta mínima firmada, descarta otros dominios y monedas, catálogo sin total comparable', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env,request);
+  const data = await analyze({snapshot,demo:false},undefined,provider);
+  const init = request.mock.calls[0]![1]!;
+  const params = init.body as URLSearchParams;
+  expect(params.get('sign')).toMatch(/^[A-F0-9]{32}$/);
+  expect(params.get('ship_to_country')).toBe('ES');
+  expect(params.get('target_currency')).toBe('EUR');
+  expect(params.toString()).not.toContain('SINTETICO-secret');
+  expect(params.has('quantity')).toBe(false);
+  expect(data.offersByLine.l1).toMatchObject([{ unitPriceCents:302, match:'uncertain', url:'https://www.aliexpress.com/item/123.html' }]);
+  expect(winningCart(data)).toMatchObject({ status:'incomplete', links:[] });
+});
+it('SINTÉTICO · sin configuración, demo, solo manual, presupuesto agotado o línea bloqueada no consulta', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env,request);
+  await analyze({snapshot,demo:false},undefined,new AliCatalog({},request));
+  await analyze({snapshot,demo:false},undefined,new AliCatalog({...env, ALIEXPRESS_LEGACY_TOP:''},request));
+  await analyze({snapshot,demo:true},undefined,provider);
+  await analyze({snapshot,demo:false,manualOnly:true},undefined,provider);
+  await analyze({snapshot,demo:false,constraints:{lockedLineIds:['l1']}},undefined,provider);
+  await provider.search(snapshot.lines[0]!,{remaining:0});
+  expect(request).not.toHaveBeenCalled();
+});
+it('SINTÉTICO · 429 suspende las consultas y no filtra respuestas',async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response('private',{status:429}));
+  const provider = new AliCatalog(env,request);
+  for (let i=0;i<2;i++) expect(await provider.search(snapshot.lines[0]!,{remaining:1})).toEqual({status:'error',offers:[]});
+  expect(request).toHaveBeenCalledTimes(1);
+});
+it('SINTÉTICO · pasarela oficial open-platform usa api-sg.aliexpress.com/sync con HMAC-SHA256', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog({ ALIEXPRESS_GATEWAY: 'open-platform', ALIEXPRESS_APP_KEY: 'SINTETICO-app', ALIEXPRESS_APP_SECRET: 'SINTETICO-secret' }, request);
+  const res = await provider.search(snapshot.lines[0]!, { remaining: 1 });
+  expect(res.status).toBe('ok');
+  expect(res.offers).toHaveLength(1);
+  expect(request.mock.calls[0]![0]).toBe('https://api-sg.aliexpress.com/sync');
+  const params = request.mock.calls[0]![1]!.body as URLSearchParams;
+  expect(params.get('sign_method')).toBe('sha256');
+  expect(params.get('sign')).toMatch(/^[A-F0-9]{64}$/);
+  expect(params.get('ship_to_country')).toBe('ES');
+  expect(params.get('target_currency')).toBe('EUR');
+});

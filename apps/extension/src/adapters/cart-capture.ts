@@ -13,6 +13,24 @@ export interface CartSelectors {
   attr: { lineId: string; productId: string; sellerId: string; brand: string; mpn: string; gtin: string; priceCents: string; quantity: string; url: string };
 }
 
+export interface AliExpressSelectors {
+  kind: 'aliexpress';
+  container: string;
+  list: string;
+  empty: string;
+  shopGroup: string;
+  storeLink: string;
+  line: string;
+  checkbox: string;
+  checkboxChecked: string;
+  titleLink: string;
+  sku: string;
+  price: string;
+  quantity: string;
+  shipping: string;
+  tax: string;
+}
+
 export type CaptureResult =
   | { kind: 'ok'; market: string; lines: RawLine[] }
   | { kind: 'empty' }
@@ -20,7 +38,9 @@ export type CaptureResult =
 
 export interface RawLine {
   lineId: string; productId: string; title: string; url: string; quantity: number;
-  sellerId?: string; brand?: string; mpn?: string; gtin?: string; unitPriceCents?: number; variant: Record<string, string>;
+  sellerId?: string; brand?: string; mpn?: string; gtin?: string; unitPriceCents?: number;
+  shippingCents?: number; importDutyNotice?: boolean;
+  variant: Record<string, string>; selected?: boolean;
 }
 
 /** Página de prueba local servida por apps/api (SINTÉTICA). */
@@ -30,8 +50,27 @@ export const FIXTURE_SELECTORS: CartSelectors = {
     gtin: 'data-gtin', priceCents: 'data-price-cents', quantity: 'data-quantity', url: 'data-url' },
 };
 
-/** PENDIENTE G0: no se inventan selectores de AliExpress. Hasta tener evidencia, el carrito real va en modo asistido. */
-export const ALIEXPRESS_SELECTORS: CartSelectors | null = null;
+/**
+ * Selectores verificados en sesión real de AliExpress España (es.aliexpress.com/p/shoppingcart/index.html).
+ * Acota la lectura a `.cart-list` dentro de `.cart-wrap` para excluir `.cart-recommend` («Seguro que te gusta»).
+ */
+export const ALIEXPRESS_SELECTORS: AliExpressSelectors = {
+  kind: 'aliexpress',
+  container: '.cart-wrap',
+  list: '.cart-list',
+  empty: '.cart-empty-group, .cart-empty-wrap',
+  shopGroup: '.group-shop-container',
+  storeLink: 'a[href*="/store/"]',
+  line: '.cart-product',
+  checkbox: '.cart-product-checkbox input[type="checkbox"]',
+  checkboxChecked: '.cart-product-checkbox .comet-v2-checkbox-checked',
+  titleLink: 'a.cart-product-name-title',
+  sku: '.cart-product-sku',
+  price: '.cart-product-price-buynow',
+  quantity: '.comet-v2-input-number-input',
+  shipping: '.cart-product-ship-freight',
+  tax: '.cart-product-block-tax',
+};
 
 export type PageKind = 'fixture' | 'aliexpress' | 'other';
 export function pageKind(url: string | undefined): PageKind {
@@ -43,8 +82,108 @@ export function pageKind(url: string | undefined): PageKind {
   return 'other';
 }
 
-export function selectorsFor(kind: PageKind): CartSelectors | null {
+export function selectorsFor(kind: PageKind): CartSelectors | AliExpressSelectors | null {
   return kind === 'fixture' ? FIXTURE_SELECTORS : kind === 'aliexpress' ? ALIEXPRESS_SELECTORS : null;
+}
+
+/**
+ * Lector autocontenido para la cesta real de AliExpress España.
+ * Solo lee filas dentro de `.cart-list`, conserva selección/cantidad/variante/vendedor y solo acepta precios en EUR.
+ */
+export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
+  const root = document.querySelector(s.container);
+  if (!root) return { kind: 'not-a-cart' };
+  const list = root.querySelector(s.list);
+  if (!list) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'not-a-cart' };
+
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const cleanUrl = (rawHref: string | null) => {
+    try {
+      const u = new URL(rawHref || location.href, location.href);
+      if (u.protocol === 'https:' || u.protocol === 'http:') return `${u.origin}${u.pathname}`;
+    } catch { /* fallback */ }
+    return `${location.origin}${location.pathname}`;
+  };
+  const parseEurCents = (raw: string): number | undefined => {
+    if (!raw) return undefined;
+    // Nunca interpretar USD/GBP/otras divisas como euros; ante duda, precio ausente.
+    if (/[$£¥]|\b(?:USD|GBP|CNY|JPY)\b/i.test(raw)) return undefined;
+    if (!/€|\bEUR\b/i.test(raw)) return undefined;
+    const match = raw.replace(/\u00a0/g, ' ').match(/\d[\d.,]*/);
+    if (!match) return undefined;
+    const token = match[0];
+    let eurosStr: string;
+    let centsStr: string;
+    let m = token.match(/^(\d{1,3}(?:\.\d{3})*|\d+),(\d{1,2})$/);
+    if (m) {
+      eurosStr = m[1]!.replace(/\./g, '');
+      centsStr = m[2]!.padEnd(2, '0');
+    } else if ((m = token.match(/^(\d{1,3}(?:,\d{3})*|\d+)\.(\d{1,2})$/))) {
+      eurosStr = m[1]!.replace(/,/g, '');
+      centsStr = m[2]!.padEnd(2, '0');
+    } else if ((m = token.match(/^(\d{1,3}(?:\.\d{3})*|\d+)$/))) {
+      eurosStr = m[1]!.replace(/\./g, '');
+      centsStr = '00';
+    } else {
+      return undefined;
+    }
+    const total = Number(eurosStr) * 100 + Number(centsStr);
+    return Number.isSafeInteger(total) && total >= 0 ? total : undefined;
+  };
+
+  const lines: RawLine[] = [];
+  list.querySelectorAll(s.line).forEach((el, index) => {
+    const titleEl = el.querySelector(s.titleLink);
+    const title = text(titleEl).slice(0, 300) || 'Producto sin título';
+    const url = cleanUrl(titleEl?.getAttribute('href') ?? null);
+    const productMatch = url.match(/\/item\/(\d+)(?:\.html)?/i);
+    const productId = productMatch?.[1] ?? `desconocido-${index + 1}`;
+
+    const storeHref = el.closest(s.shopGroup)?.querySelector(s.storeLink)?.getAttribute('href') ?? '';
+    const sellerMatch = storeHref.match(/\/store\/(\d+)/i);
+    const sellerId = sellerMatch?.[1];
+
+    const skuText = text(el.querySelector(s.sku)).slice(0, 100);
+    const variant: Record<string, string> = skuText ? { sku: skuText } : {};
+
+    const qtyEl = el.querySelector(s.quantity) as HTMLInputElement | null;
+    const qtyRaw = (qtyEl?.value || qtyEl?.getAttribute('value') || '1').trim();
+    const qtyNum = Number(qtyRaw);
+    const quantity = Number.isSafeInteger(qtyNum) && qtyNum > 0 ? qtyNum : 1;
+
+    const cbEl = el.querySelector(s.checkbox) as HTMLInputElement | null;
+    const selected = cbEl ? Boolean(cbEl.checked) : Boolean(el.querySelector(s.checkboxChecked));
+
+    const line: RawLine = {
+      lineId: `${productId}-${sellerId ?? 'sin-tienda'}-${index + 1}`,
+      productId,
+      title,
+      url,
+      quantity,
+      variant,
+      selected,
+    };
+    const priceCents = parseEurCents(text(el.querySelector(s.price)));
+    if (priceCents !== undefined) line.unitPriceCents = priceCents;
+    const shipText = text(el.querySelector(s.shipping));
+    if (shipText) {
+      if (/\b(?:env[ií]o\s+gratis|free\s+shipping)\b/i.test(shipText) && !/\ba\s+partir\s+de\b/i.test(shipText)) {
+        line.shippingCents = 0;
+      } else {
+        const shipCents = parseEurCents(shipText);
+        if (shipCents !== undefined) line.shippingCents = shipCents;
+      }
+    }
+    const taxText = text(el.querySelector(s.tax));
+    if (taxText && /(?:cargos?\s+de\s+importaci[oó]n|aranceles|import\s+(?:charges?|dut(?:y|ies)))/i.test(taxText)) {
+      line.importDutyNotice = true;
+    }
+    if (sellerId) line.sellerId = sellerId;
+    lines.push(line);
+  });
+
+  if (!lines.length) return { kind: 'empty' };
+  return { kind: 'ok', market: 'ES-peninsula', lines };
 }
 
 export function captureCart(s: CartSelectors): CaptureResult {

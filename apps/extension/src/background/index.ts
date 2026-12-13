@@ -1,9 +1,15 @@
-import { captureCart, pageKind, selectorsFor } from '../adapters/cart-capture';
+import { ALIEXPRESS_SELECTORS, captureAliExpressCart, captureCart, FIXTURE_SELECTORS, pageKind } from '../adapters/cart-capture';
 import { isRequest, toSnapshot, type CaptureResponse } from '../shared/messages';
 
-// El icono abre el panel lateral; ese clic concede activeTab sobre la pestaña actual.
+// El gesto abre el panel y deja un aviso efímero, sin almacenar los productos.
 chrome.runtime.onInstalled.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+});
+chrome.action.onClicked.addListener(tab => {
+  if (tab.id === undefined) return;
+  const key = 'optimize:' + tab.windowId;
+  const click = { tabId: tab.id, at: Date.now() };
+  void chrome.sidePanel.open({ windowId: tab.windowId }).then(() => chrome.storage.session.set({ [key]: click }));
 });
 
 async function capture(): Promise<CaptureResponse> {
@@ -11,11 +17,11 @@ async function capture(): Promise<CaptureResponse> {
   if (!tab?.id) return { ok: false, reason: 'no-tab' };
   const kind = pageKind(tab.url);
   if (kind === 'other' && tab.url === undefined) return { ok: false, reason: 'no-permission' };
-  const selectors = selectorsFor(kind);
-  if (kind === 'aliexpress' && !selectors) return { ok: false, reason: 'assisted', detail: 'Lectura automática pendiente de validar (G0).' };
-  if (!selectors) return { ok: false, reason: 'not-a-cart' };
+  if (kind === 'other') return { ok: false, reason: 'not-a-cart' };
   try {
-    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureCart, args: [selectors] });
+    const [injection] = kind === 'aliexpress'
+      ? await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureAliExpressCart, args: [ALIEXPRESS_SELECTORS] })
+      : await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureCart, args: [FIXTURE_SELECTORS] });
     const result = injection?.result;
     if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
     if (result.kind === 'empty') return { ok: false, reason: 'empty' };

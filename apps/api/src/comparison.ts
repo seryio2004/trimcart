@@ -1,0 +1,280 @@
+import {
+  defaultConstraints, matchOffer, offerKey, optimize,
+  type CartLine, type CartSnapshot, type MatchRequirements, type Offer, type OrderRule, type ProviderStatus, type UserConstraints,
+} from '@cp/core';
+import { CATALOG, DEMO_RULES, MARKETPLACES, SYNTHETIC } from './catalog';
+
+// El panel inyecta el proveedor sin red. OAuth y Node quedan fuera del bundle MV3.
+interface Provider {
+  mode: 'synthetic' | 'ebay-api';
+  env: 'sandbox' | 'production';
+  budget(): { remaining: number };
+  search(line: CartLine, budget: { remaining: number }): Promise<{ offers: Offer[]; status: ProviderStatus }>;
+}
+const offline: Provider = {
+  mode: 'synthetic', env: 'sandbox', budget: () => ({ remaining: 0 }),
+  search: async () => ({ offers: [], status: 'not-queried' }),
+};
+export const responseLabel = (ebay: Provider) => ebay.mode === 'ebay-api' ? 'eBay Browse API + otras tiendas SINTÉTICO' : SYNTHETIC;
+export function marketplaces(ebay: Provider = offline) {
+  return MARKETPLACES.map(m => m.id === 'ebay-es' ? { ...m, mode: ebay.mode, env: ebay.env,
+    status: ebay.mode === 'ebay-api' ? 'not-queried' as const : 'manual' as const,
+    note: ebay.mode === 'ebay-api' ? 'Browse API; total final pendiente de cotización.' : 'SINTÉTICO. Sin credenciales eBay.' } : m);
+}
+export async function collectOffers(line: CartLine, now: string, ebay: Provider, budget: { remaining: number }, enabled = true) {
+  const synthetic = findOffers(line, now);
+  if (ebay.mode === 'synthetic') return { offers: synthetic, status: 'manual' as const };
+  const result = enabled ? await ebay.search(line, budget) : { offers: [], status: 'not-queried' as const };
+  return { ...result, offers: [...synthetic.filter(o => o.marketplaceId !== 'ebay-es'), ...result.offers] };
+}
+
+const MAX_LINES = 50;
+
+
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isString = (v: unknown, max = 500): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+const optionalString = (v: unknown, max = 500) => v === undefined || (typeof v === 'string' && v.length <= max);
+
+/** Valida y copia solo los campos del contrato; descarta cualquier otro (no aceptar datos personales). */
+export function parseLine(v: unknown): CartLine {
+  if (!isRecord(v)) throw new HttpError(400, 'Línea inválida');
+  if (v.currency !== undefined && v.currency !== 'EUR') throw new HttpError(400, 'Solo se admite EUR');
+  if (v.packSize !== undefined && (!Number.isSafeInteger(v.packSize) || Number(v.packSize) < 1)) throw new HttpError(400, 'Pack inválido');
+  if (v.condition !== undefined && !['new', 'used', 'refurbished'].includes(String(v.condition))) throw new HttpError(400, 'Estado inválido');
+  const { lineId, marketplaceId, productId, title, quantity, selected, locked, url, unitPriceCents, variant } = v;
+  if (!isString(lineId, 100) || !isString(marketplaceId, 50) || !isString(productId, 200) || !isString(title) || !isString(url, 2000))
+    throw new HttpError(400, 'Línea sin identificadores obligatorios');
+  if (!Number.isSafeInteger(quantity) || (quantity as number) < 1 || (quantity as number) > 999) throw new HttpError(400, 'Cantidad inválida');
+  if (unitPriceCents !== undefined && (!Number.isSafeInteger(unitPriceCents) || (unitPriceCents as number) < 0)) throw new HttpError(400, 'Precio inválido');
+  if (!isRecord(variant ?? {}) || Object.values(variant ?? {}).some(x => typeof x !== 'string')) throw new HttpError(400, 'Variante inválida');
+  for (const key of ['skuId', 'sellerId', 'gtin', 'mpn', 'brand', 'imageUrl'] as const) {
+    if (!optionalString(v[key], key === 'imageUrl' ? 2000 : 200)) throw new HttpError(400, `Campo inválido: ${key}`);
+  }
+  const line: CartLine = { lineId, marketplaceId, productId, title, url: publicUrl(url), quantity: quantity as number,
+    selected: selected !== false, locked: locked === true, variant: { ...(variant as Record<string, string> | undefined) } };
+  if (unitPriceCents !== undefined) line.unitPriceCents = unitPriceCents as number;
+  for (const key of ['skuId', 'sellerId', 'gtin', 'mpn', 'brand', 'imageUrl'] as const) {
+    const value = v[key];
+    if (typeof value === 'string' && value) line[key] = value;
+  }
+  return line;
+}
+
+export function parseSnapshot(v: unknown): CartSnapshot {
+  if (!isRecord(v) || !Array.isArray(v.lines)) throw new HttpError(400, 'Carrito inválido');
+  if (v.lines.length > MAX_LINES) throw new HttpError(413, `Máximo ${MAX_LINES} líneas`);
+  const lines = v.lines.map(parseLine);
+  if (new Set(lines.map(l => l.lineId)).size !== lines.length) throw new HttpError(400, 'lineId duplicado');
+  const capturedAt = isString(v.capturedAt, 40) && Number.isFinite(Date.parse(v.capturedAt)) ? v.capturedAt : new Date().toISOString();
+  return { fingerprint: isString(v.fingerprint, 200) ? v.fingerprint : `captura-${capturedAt}`, lines,
+    market: isString(v.market, 40) ? v.market : 'ES-peninsula', capturedAt };
+}
+
+export function parseConstraints(v: unknown): UserConstraints {
+  const c: UserConstraints = { ...defaultConstraints, enabledMarketplaces: MARKETPLACES.map(m => m.id) };
+  if (!isRecord(v)) return c;
+  if (typeof v.exactMatchesOnly === 'boolean') c.exactMatchesOnly = v.exactMatchesOnly;
+  if (typeof v.includeEuWarehouses === 'boolean') c.includeEuWarehouses = v.includeEuWarehouses;
+  if (Number.isSafeInteger(v.minSavingsCents) && (v.minSavingsCents as number) >= 0) c.minSavingsCents = v.minSavingsCents as number;
+  if (typeof v.minSellerRating === 'number' && v.minSellerRating >= 0 && v.minSellerRating <= 5) c.minSellerRating = v.minSellerRating;
+  if (isString(v.maxDeliveryDate, 40) && Number.isFinite(Date.parse(v.maxDeliveryDate))) c.maxDeliveryDate = v.maxDeliveryDate;
+  const strings = (x: unknown) => Array.isArray(x) ? x.filter((s): s is string => isString(s, 100)).slice(0, 100) : undefined;
+  c.lockedLineIds = strings(v.lockedLineIds) ?? [];
+  const known = new Set(MARKETPLACES.map(m => m.id));
+  c.enabledMarketplaces = (strings(v.enabledMarketplaces) ?? c.enabledMarketplaces).filter(id => known.has(id));
+  c.ownedMemberships = strings(v.ownedMemberships) ?? [];
+  return c;
+}
+
+const findCatalogEntry = (line: CartLine) => {
+  if (line.mpn) return CATALOG.find(e => e.mpn.toLowerCase() === line.mpn!.toLowerCase());
+  const titleUpper = line.title.toUpperCase();
+  return CATALOG.find(e => new RegExp(`(^|[^A-Z0-9])${e.mpn.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Z0-9]|$)`).test(titleUpper));
+};
+
+const requirementsFor = (line: CartLine): MatchRequirements | undefined => {
+  const entry = findCatalogEntry(line);
+  return entry ? { packSize: entry.packSize, condition: entry.condition } : undefined;
+};
+
+/** Proveedor de ofertas SINTÉTICO: el nivel de coincidencia lo decide el motor, no el catálogo. */
+export function findOffers(line: CartLine, retrievedAt: string): Offer[] {
+  const entry = findCatalogEntry(line);
+  if (!entry) return [];
+  return entry.offers.map(raw => {
+    const offer: Offer = { ...raw, match: 'uncertain', retrievedAt, evidence: 'inferred' };
+    const result = matchOffer(line, offer, requirementsFor(line));
+    return { ...offer, match: result.level, matchReasons: result.reasons };
+  });
+}
+
+function publicUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.origin + url.pathname;
+    if (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)) return url.origin + url.pathname;
+  } catch { /* Error sin reproducir datos de entrada */ }
+  throw new HttpError(400, 'Usa una URL pública HTTPS de producto');
+}
+
+function parseCustomOffer(v: unknown, idx: number, retrievedAt: string): { offer: Offer; shippingCents?: number } {
+  if (!isRecord(v)) throw new HttpError(400, 'Oferta manual inválida');
+  if (v.currency !== undefined && v.currency !== 'EUR') throw new HttpError(400, 'Solo se admite EUR');
+  const { marketplaceId, title, url, unitPriceCents, shippingCents, variant, packSize, condition, shipFrom, conditions } = v;
+  if (!isString(marketplaceId, 50) || !isString(title) || !isString(url, 2000)) {
+    throw new HttpError(400, 'Oferta manual sin tienda, título o URL');
+  }
+  if (unitPriceCents !== undefined && (!Number.isSafeInteger(unitPriceCents) || (unitPriceCents as number) < 0)) {
+    throw new HttpError(400, 'Precio de oferta manual inválido');
+  }
+  if (shippingCents !== undefined && (!Number.isSafeInteger(shippingCents) || (shippingCents as number) < 0)) {
+    throw new HttpError(400, 'Envío de oferta manual inválido');
+  }
+  if (!isRecord(variant ?? {}) || Object.values(variant ?? {}).some(x => typeof x !== 'string')) {
+    throw new HttpError(400, 'Variante de oferta manual inválida');
+  }
+  if (packSize !== undefined && (!Number.isSafeInteger(packSize) || (packSize as number) < 1)) {
+    throw new HttpError(400, 'packSize de oferta manual inválido');
+  }
+  if (condition !== undefined && condition !== 'new' && condition !== 'used' && condition !== 'refurbished') {
+    throw new HttpError(400, 'Estado de oferta manual inválido');
+  }
+  const sellerId = `manual-${idx + 1}`;
+  const offer: Offer = {
+    marketplaceId,
+    productId: isString(v.productId, 200) ? v.productId : `manual-offer-${idx + 1}`,
+    sellerId,
+    title,
+    url: publicUrl(url),
+    variant: { ...(variant as Record<string, string> | undefined) },
+    match: 'uncertain',
+    retrievedAt,
+    evidence: 'observed',
+  };
+  if (unitPriceCents !== undefined) offer.unitPriceCents = unitPriceCents as number;
+  if (packSize !== undefined) offer.packSize = packSize as number;
+  if (condition !== undefined) offer.condition = condition;
+  if (isString(shipFrom, 20)) offer.shipFrom = shipFrom;
+  if (conditions !== undefined) {
+    if (!Array.isArray(conditions) || conditions.length > 20 || !conditions.every(x => isString(x, 100)))
+      throw new HttpError(400, 'Condiciones inválidas');
+    offer.conditions = conditions;
+  }
+  for (const key of ['gtin', 'mpn', 'brand'] as const) {
+    const val = v[key];
+    if (isString(val, 200)) offer[key] = val;
+  }
+  return shippingCents !== undefined ? { offer, shippingCents: shippingCents as number } : { offer };
+}
+
+const eu = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK EU'.split(' '));
+
+interface CatalogSearch extends Pick<Provider, 'search'> { enabled: boolean }
+export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
+  if (!isRecord(body) || !isRecord(body.snapshot) || !Array.isArray(body.snapshot.lines)) throw new HttpError(400, 'Carrito inválido');
+  const snapshot = parseSnapshot(body.snapshot);
+  const constraints = parseConstraints(body.constraints);
+  const demo = body.demo !== false;
+  const now = new Date().toISOString();
+  if (body.asOf !== undefined && (!isString(body.asOf, 40) || !Number.isFinite(Date.parse(body.asOf))))
+    throw new HttpError(400, 'Fecha inválida');
+  const asOf = isString(body.asOf, 40) ? new Date(body.asOf).toISOString() : now > snapshot.capturedAt ? now : snapshot.capturedAt;
+  const offersByLine: Record<string, Offer[]> = Object.create(null);
+  const approvedOffers: Record<string, string[]> = Object.create(null);
+  const matching: Record<string, MatchRequirements> = Object.create(null);
+  const coverage: Record<string, ProviderStatus> = Object.fromEntries(MARKETPLACES.map(m => [m.id,
+    demo && constraints.enabledMarketplaces.includes(m.id) && !(m.id === 'ebay-es' && ebay.mode === 'ebay-api') ? 'manual' : 'not-queried']));
+  const rules: OrderRule[] = demo ? DEMO_RULES.filter(r => r.marketplaceId !== 'ebay-es' || ebay.mode === 'synthetic')
+    .map(r => ({ ...r, appliesTo: selections => selections.every(s => !s.offer.sellerId?.startsWith('manual-')) })) : [];
+  const manual = body.customOffers ?? [];
+  if (!Array.isArray(manual) || manual.length > 30) throw new HttpError(400, 'Máximo 30 ofertas manuales');
+  const approved = new Set<Offer>();
+  const extras = manual.map((raw, idx) => {
+    const parsed = parseCustomOffer(raw, idx, now);
+    const lineId = raw.lineId ?? (snapshot.lines.length === 1 ? snapshot.lines[0]!.lineId : undefined);
+    if (!snapshot.lines.some(l => l.lineId === lineId)) throw new HttpError(400, 'Falta la línea de la oferta');
+    const { marketplaceId, sellerId } = parsed.offer;
+    if (!MARKETPLACES.some(m => m.id === marketplaceId) && !constraints.enabledMarketplaces.includes(marketplaceId))
+      constraints.enabledMarketplaces.push(marketplaceId);
+    if (constraints.enabledMarketplaces.includes(marketplaceId)) coverage[marketplaceId] = 'manual';
+    if (parsed.shippingCents !== undefined) rules.push({
+      marketplaceId, sellerId: sellerId!, shippingCents: parsed.shippingCents, finalCostsKnown: true,
+      appliesTo: selections => selections.every(s => 'source' in s.offer && s.offer.source === 'MANUAL'),
+    });
+    const extra = { ...parsed.offer, lineId, shippingCents: parsed.shippingCents, source: 'MANUAL' };
+    if (raw.approved === true) approved.add(extra);
+    return extra;
+  });
+  const budget = ebay.budget();
+  let queried = false, aliQueried = false;
+  const aliBudget = { remaining: 5 };
+  for (const [i, line] of snapshot.lines.entries()) {
+    const raw = body.snapshot.lines[i];
+    const req: MatchRequirements = demo ? requirementsFor(line) ?? {} : {};
+    if (Number.isSafeInteger(raw.packSize) && raw.packSize > 0) req.packSize = raw.packSize;
+    if (['new','used','refurbished'].includes(raw.condition)) req.condition = raw.condition;
+    matching[line.lineId] = req;
+    if (raw.shippingCents !== undefined) {
+      if (!Number.isSafeInteger(raw.shippingCents) || raw.shippingCents < 0) throw new HttpError(400, 'Envío inválido');
+      line.sellerId = 'manual-original-' + i;
+      rules.push({ marketplaceId: line.marketplaceId, sellerId: line.sellerId, shippingCents: raw.shippingCents, finalCostsKnown: true });
+      coverage[line.marketplaceId] = 'manual';
+    }
+    const enabled = line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
+      constraints.enabledMarketplaces.includes('ebay-es') && !/^https?:\/\//i.test(line.title) && (line.title !== 'Producto por URL' || !!line.gtin || !!(line.brand && line.mpn));
+    const candidates: Offer[] = demo ? findOffers(line, now)
+      .filter(o => o.marketplaceId !== 'ebay-es' || ebay.mode === 'synthetic')
+      .map(o => ({ ...o, source: SYNTHETIC })) : [];
+    if (enabled && ebay.mode === 'ebay-api' && body.manualOnly !== true) {
+      queried = true;
+      const response = await ebay.search(line, budget);
+      if (coverage['ebay-es'] !== 'error') coverage['ebay-es'] = response.status;
+      candidates.push(...response.offers.map(o => ({ ...o, source: ebay.env === 'production' ? 'eBay API (live)' : 'eBay API (sandbox)' })));
+    }
+    if (!demo && ali?.enabled && body.manualOnly !== true && snapshot.market === 'ES-peninsula' &&
+      line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
+      constraints.enabledMarketplaces.includes('aliexpress')) {
+      const response = await ali.search(line, aliBudget);
+      if (response.status !== 'not-queried') {
+        aliQueried = true;
+        if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;
+        candidates.push(...response.offers.map(o => ({ ...o, source: 'AliExpress API · catálogo' })));
+      }
+    }
+    candidates.push(...extras.filter(o => o.lineId === line.lineId));
+    offersByLine[line.lineId] = candidates.filter(o => constraints.enabledMarketplaces.includes(o.marketplaceId) &&
+      (!body.euOnly || eu.has(o.shipFrom?.toUpperCase() ?? ''))).map(o => {
+      const match = matchOffer(line, o, req);
+      // Solo un compatible revisado explícitamente en la misma línea. Nunca un incierto.
+      if (match.level === 'compatible' && approved.has(o))
+        (approvedOffers[line.lineId] ??= []).push(offerKey(o));
+      return { ...o, match: match.level, matchReasons: match.reasons };
+    });
+  }
+  const result = await optimize(snapshot, offersByLine, constraints, { rules, matching, approvedOffers, coverage, asOf, maxAlternativesPerMarketplace: manual.length + 3 });
+  const label = [demo && SYNTHETIC, aliQueried && 'AliExpress API · catálogo', (!demo || extras.length) && 'MANUAL', queried && 'eBay Browse API (' + (ebay.env === 'production' ? 'live' : 'sandbox') + ')'].filter(Boolean).join(' · ');
+  return { label, snapshot, constraints, offersByLine, marketplaces: marketplaces(ebay), result };
+}
+
+export async function compareProduct(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
+  if (!isRecord(body) || !isRecord(body.product)) throw new HttpError(400, 'Producto inválido');
+  const p = body.product;
+  const title = p.title || p.gtin || p.mpn || (p.url && 'Producto por URL');
+  const input = { ...p, title, lineId: 'single-1', selected: true, locked: false, quantity: p.quantity ?? 1,
+    marketplaceId: p.marketplaceId ?? 'aliexpress', productId: p.productId ?? 'custom-product',
+    url: p.url ?? 'https://www.aliexpress.com/' };
+  const { label, snapshot, offersByLine, marketplaces, result } = await analyze({
+    ...body, snapshot: { lines: [input], capturedAt: body.asOf },
+  }, ebay, ali);
+  const line = snapshot.lines[0]!;
+  const best = result.plans[0];
+  const cheapest = best && best.status !== 'incomplete' && best.totalCents !== undefined && best.selections[0]
+    ? { offer: best.selections[0].offer, totalCents: best.totalCents, status: best.status,
+        ...(result.original.totalCents === undefined ? {} : { savingsCents: result.original.totalCents - best.totalCents }) }
+    : null;
+  return { label, line, offers: offersByLine[line.lineId]!, cheapest, result, marketplaces };
+}

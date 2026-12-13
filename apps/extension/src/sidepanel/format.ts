@@ -5,7 +5,7 @@ const euro = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR'
 export const money = (cents: Cents | undefined) => (cents === undefined ? '—' : euro.format(cents / 100));
 export const signedMoney = (cents: Cents) => (cents > 0 ? `−${euro.format(cents / 100)}` : cents < 0 ? `+${euro.format(-cents / 100)}` : euro.format(0));
 
-export const STORE_NAMES: Record<string, string> = { aliexpress: 'AliExpress', 'amazon-es': 'Amazon.es', 'ebay-es': 'eBay.es' };
+export const STORE_NAMES: Record<string, string> = { pccomponentes: 'PcComponentes', aliexpress: 'AliExpress', 'amazon-es': 'Amazon.es', 'ebay-es': 'eBay.es' };
 export const storeName = (id: MarketplaceId) => STORE_NAMES[id] ?? id;
 
 export const KIND_LABELS: Record<PurchasePlan['kind'], string> = {
@@ -25,7 +25,7 @@ export const STATUS_LABELS: Record<PurchasePlan['status'], string> = {
 
 export const MATCH_LABELS = { exact: 'Mismo producto', compatible: 'Compatible', uncertain: 'Sin confirmar', rejected: 'Descartado' } as const;
 
-export const COVERAGE_LABELS = { ok: 'consultada', 'not-queried': 'no consultada', blocked: 'bloqueada', manual: 'datos de demo', error: 'error' } as const;
+export const COVERAGE_LABELS = { ok: 'consultada', 'not-queried': 'no consultada', blocked: 'bloqueada', manual: 'manual o demo', error: 'error' } as const;
 
 export function shortDate(iso: string | undefined) {
   if (!iso || !Number.isFinite(Date.parse(iso))) return undefined;

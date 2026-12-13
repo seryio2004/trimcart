@@ -1,0 +1,278 @@
+{
+  "lines": [
+    {
+      "title": "ESP32-S3 DevKitC N16R8",
+      "quantity": 1,
+      "variant": {
+        "detalle": "WROOM-1 · 16 MB flash, 8 MB PSRAM, USB nativo y cabeceras completas"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-esp32-s3-n16r8.html"
+      ]
+    },
+    {
+      "title": "MCP3208",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Módulo ADC SPI de 8 canales, 12 bits, 3,3 V"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-mcp3208-module.html"
+      ]
+    },
+    {
+      "title": "MCP23017",
+      "quantity": 2,
+      "variant": {
+        "detalle": "Módulos I²C de 16 GPIO, dirección configurable y RESET accesible"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-mcp23017-module.html"
+      ]
+    },
+    {
+      "title": "TLC5947",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Módulo de 24 salidas PWM, lógica 3,3 V, corriente ajustable"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-tlc5947-module.html"
+      ]
+    },
+    {
+      "title": "OLED SSD1306 azul",
+      "quantity": 1,
+      "variant": {
+        "detalle": "0,96″ · 128×64 · I²C de 4 pines, sin táctil"
+      },
+      "url": "https://www.aliexpress.com/item/1005006195241193.html"
+    },
+    {
+      "title": "PCM5102A",
+      "quantity": 2,
+      "variant": {
+        "detalle": "Dos DAC I²S iguales para MAIN L/R y AUX 1/2, nivel de línea"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-pcm5102a-i2s.html"
+      ]
+    },
+    {
+      "title": "Lector microSD SPI",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Señales nativas de 3,3 V"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-microsd-spi-3.3v-module.html"
+      ]
+    },
+    {
+      "title": "Tarjeta microSD",
+      "quantity": 1,
+      "variant": {
+        "detalle": "16–32 GB, FAT32, canal fiable"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-microsd-32gb.html"
+      ]
+    },
+    {
+      "title": "Potenciómetros WH148",
+      "quantity": 1,
+      "variant": {
+        "detalle": "B10K lineal, tres terminales, eje 6 mm · se usan 8"
+      },
+      "packSize": 10,
+      "url": "https://www.aliexpress.com/item/1005010736369918.html"
+    },
+    {
+      "title": "Perillas",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Compatibles con el eje de 6 mm y su perfil · se usan 8"
+      },
+      "packSize": 10,
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-10pcs-potentiometer-knob-6mm.html"
+      ]
+    },
+    {
+      "title": "Pulsadores momentáneos NO",
+      "quantity": 1,
+      "variant": {
+        "detalle": "6×6 mm, misma altura · 16 pads y 6 botones de función"
+      },
+      "packSize": 50,
+      "url": "https://www.aliexpress.com/item/32842271522.html"
+    },
+    {
+      "title": "Capuchones",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Compatibles con el actuador del pulsador elegido · se usan 22"
+      },
+      "packSize": 25,
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-6x6-tactile-switch-cap.html"
+      ]
+    },
+    {
+      "title": "LED rojos difusos",
+      "quantity": 1,
+      "variant": {
+        "detalle": "3 mm, dos patas, sin parpadeo · 16 pasos y 4 páginas"
+      },
+      "packSize": 100,
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-100pcs-3mm-red-diffused-led.html"
+      ]
+    },
+    {
+      "title": "Interruptor mantenido",
+      "quantity": 1,
+      "variant": {
+        "detalle": "SPST o SPDT de panel"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-spdt-mini-toggle-switch.html"
+      ]
+    },
+    {
+      "title": "Jack mono de panel",
+      "quantity": 4,
+      "variant": {
+        "detalle": "6,35 mm · MAIN L/R y AUX 1/2"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-6.35mm-mono-panel-jack.html"
+      ]
+    },
+    {
+      "title": "Jack TS de panel",
+      "quantity": 1,
+      "variant": {
+        "detalle": "3,5 mm · CLOCK IN"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-3.5mm-mono-panel-jack.html"
+      ]
+    },
+    {
+      "title": "Acondicionador CLOCK IN",
+      "quantity": 1,
+      "variant": {
+        "detalle": "LMV331 con protección y pasivos según esquema"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-lmv331.html"
+      ]
+    },
+    {
+      "title": "LiPo protegida 1S",
+      "quantity": 1,
+      "variant": {
+        "detalle": "3,7 V, 2000 mAh · confirmar dimensiones y compatibilidad"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-3.7v-2000mah-protected-lipo.html"
+      ]
+    },
+    {
+      "title": "BQ24074",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Módulo cargador con power-path, BAT y SYS separados"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-bq24074-module.html"
+      ]
+    },
+    {
+      "title": "Boost regulado 5 V",
+      "quantity": 1,
+      "variant": {
+        "detalle": "TPS61088 o equivalente documentado con EN accesible"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-tps61088-module.html"
+      ]
+    },
+    {
+      "title": "Regulador 3,3 V",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Solo si falta margen para periféricos"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-3.3v-regulator-module.html"
+      ]
+    },
+    {
+      "title": "Conjunto de corte y HOLD",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Conmutador de carga 5 V y lógica de enclavamiento según esquema"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-5v-load-switch-enable-module.html",
+        "https://www.aliexpress.com/w/wholesale-mosfet-transistor-kit.html"
+      ]
+    },
+    {
+      "title": "MAX17048",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Opcional · medidor de batería 1S por I²C"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-max17048-module.html"
+      ]
+    },
+    {
+      "title": "Lote de pasivos",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Condensadores de desacoplo, resistencias y protección según esquema"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-capacitor-assortment.html",
+        "https://www.aliexpress.com/w/wholesale-resistor-assortment.html",
+        "https://www.aliexpress.com/w/wholesale-electronic-components-kit.html"
+      ]
+    },
+    {
+      "title": "Lote de montaje",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Placa perforada, cable, conectores, cabeceras, separadores y fijaciones"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-prototype-perfboard.html",
+        "https://www.aliexpress.com/w/wholesale-jst-xh-2.54-kit.html"
+      ]
+    },
+    {
+      "title": "Caja de prototipo",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Esperar a medir el panel y los conectores"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-electronic-project-enclosure.html"
+      ]
+    },
+    {
+      "title": "Alimentador y cable USB",
+      "quantity": 1,
+      "variant": {
+        "detalle": "Fuente regulada 5 V 2 A y cable de datos compatible con la placa"
+      },
+      "searchUrls": [
+        "https://www.aliexpress.com/w/wholesale-5v-2a-power-supply.html",
+        "https://www.aliexpress.com/w/wholesale-usb-type-c-data-cable.html"
+      ]
+    }
+  ]
+}

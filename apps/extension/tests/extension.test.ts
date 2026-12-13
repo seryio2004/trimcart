@@ -1,7 +1,75 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALIEXPRESS_SELECTORS, pageKind, selectorsFor } from '../src/adapters/cart-capture';
+import { ALIEXPRESS_SELECTORS, captureAliExpressCart, pageKind, selectorsFor } from '../src/adapters/cart-capture';
 import { isRequest, toSnapshot } from '../src/shared/messages';
+
+function mockAliExpressDom(opts: {
+  hasCartWrap?: boolean;
+  hasEmpty?: boolean;
+  products?: Array<{
+    title: string;
+    href: string;
+    storeHref?: string;
+    sku?: string;
+    price?: string;
+    qty?: string;
+    checked?: boolean;
+    shipping?: string;
+    tax?: string;
+  }>;
+}) {
+  const makeEl = (text: string, attrs: Record<string, string> = {}, extra: Record<string, unknown> = {}) => ({
+    textContent: text,
+    getAttribute: (name: string) => attrs[name] ?? null,
+    ...extra,
+  });
+
+  const productNodes = (opts.products ?? []).map(p => {
+    const shopNode = p.storeHref
+      ? { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.storeLink ? makeEl('', { href: p.storeHref! }) : null) }
+      : null;
+    return {
+      closest: (sel: string) => (sel === ALIEXPRESS_SELECTORS.shopGroup ? shopNode : null),
+      querySelector: (sel: string) => {
+        if (sel === ALIEXPRESS_SELECTORS.titleLink) return makeEl(p.title, { href: p.href });
+        if (sel === ALIEXPRESS_SELECTORS.sku) return p.sku !== undefined ? makeEl(p.sku) : null;
+        if (sel === ALIEXPRESS_SELECTORS.price) return p.price !== undefined ? makeEl(p.price) : null;
+        if (sel === ALIEXPRESS_SELECTORS.quantity) return p.qty !== undefined ? makeEl('', { value: p.qty }, { value: p.qty }) : null;
+        if (sel === ALIEXPRESS_SELECTORS.checkbox) return p.checked !== undefined ? makeEl('', {}, { checked: p.checked }) : null;
+        if (sel === ALIEXPRESS_SELECTORS.checkboxChecked) return p.checked ? makeEl('') : null;
+        if (sel === ALIEXPRESS_SELECTORS.shipping) return p.shipping !== undefined ? makeEl(p.shipping) : null;
+        if (sel === ALIEXPRESS_SELECTORS.tax) return p.tax !== undefined ? makeEl(p.tax) : null;
+        return null;
+      },
+    };
+  });
+
+  const listNode = opts.products ? { querySelectorAll: (sel: string) => (sel === ALIEXPRESS_SELECTORS.line ? productNodes : []) } : null;
+  const rootNode = opts.hasCartWrap === false
+    ? null
+    : {
+        querySelector: (sel: string) => {
+          if (sel === ALIEXPRESS_SELECTORS.list) return listNode;
+          if (sel === ALIEXPRESS_SELECTORS.empty) return opts.hasEmpty ? makeEl('') : null;
+          return null;
+        },
+      };
+
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.container ? rootNode : null) },
+  });
+  Object.defineProperty(globalThis, 'location', {
+    configurable: true,
+    value: { href: 'https://es.aliexpress.com/p/shoppingcart/index.html', origin: 'https://es.aliexpress.com', pathname: '/p/shoppingcart/index.html' },
+  });
+  return () => {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: prevLoc });
+  };
+}
 
 describe('adaptador de carrito', () => {
   it('distingue página de prueba, AliExpress y otras', () => {
@@ -11,9 +79,98 @@ describe('adaptador de carrito', () => {
     expect(pageKind('http://es.aliexpress.com/')).toBe('other');
     expect(pageKind(undefined)).toBe('other');
   });
-  it('no inventa selectores de AliExpress hasta G0 (modo asistido)', () => {
-    expect(ALIEXPRESS_SELECTORS).toBeNull();
-    expect(selectorsFor('aliexpress')).toBeNull();
+  it('expone selectores verificados de AliExpress España', () => {
+    expect(ALIEXPRESS_SELECTORS.container).toBe('.cart-wrap');
+    expect(ALIEXPRESS_SELECTORS.list).toBe('.cart-list');
+    expect(selectorsFor('aliexpress')).toEqual(ALIEXPRESS_SELECTORS);
+  });
+  it('lee líneas reales de AliExpress ES: EUR, vendedor, variante, cantidad, selección y URL limpia', () => {
+    const restore = mockAliExpressDom({
+      products: [
+        {
+          title: 'Bolsa Filamento 3D',
+          href: 'https://www.aliexpress.com/item/1005007334673200.html?mp=1&pdp_npi=secret',
+          storeHref: '//www.aliexpress.com/store/4704089',
+          sku: '2 hand pump',
+          price: '4,09€',
+          qty: '2',
+          checked: true,
+          shipping: 'Gastos de envío: 1,36€',
+          tax: 'Precio con IVA incluido | Se aplicarán cargos de importación',
+        },
+        {
+          title: 'Bolsa Vacío USB',
+          href: 'https://www.aliexpress.com/item/1005013410896570.html?mp=1',
+          storeHref: '//www.aliexpress.com/store/1105388916',
+          sku: 'Basic Sets 1',
+          price: '1,94€',
+          qty: '1',
+          checked: false,
+          shipping: 'Envío gratis',
+        },
+      ],
+    });
+    try {
+      const result = captureAliExpressCart(ALIEXPRESS_SELECTORS);
+      expect(result.kind).toBe('ok');
+      if (result.kind !== 'ok') return;
+      expect(result.market).toBe('ES-peninsula');
+      expect(result.lines).toHaveLength(2);
+      expect(result.lines[0]).toMatchObject({
+        productId: '1005007334673200',
+        sellerId: '4704089',
+        url: 'https://www.aliexpress.com/item/1005007334673200.html',
+        unitPriceCents: 409,
+        shippingCents: 136,
+        importDutyNotice: true,
+        quantity: 2,
+        selected: true,
+        variant: { sku: '2 hand pump' },
+      });
+      expect(result.lines[1]).toMatchObject({
+        productId: '1005013410896570',
+        sellerId: '1105388916',
+        unitPriceCents: 194,
+        shippingCents: 0,
+        quantity: 1,
+        selected: false,
+        variant: { sku: 'Basic Sets 1' },
+      });
+      expect(result.lines[1]!.importDutyNotice).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+  it('no interpreta USD u otras divisas como euros (precio ausente)', () => {
+    const restore = mockAliExpressDom({
+      products: [
+        { title: 'Producto USD', href: 'https://es.aliexpress.com/item/1005000000000001.html', price: 'US $11.36', qty: '1', checked: true },
+        { title: 'Producto sin precio', href: 'https://es.aliexpress.com/item/1005000000000002.html', price: '', qty: '1', checked: true },
+      ],
+    });
+    try {
+      const result = captureAliExpressCart(ALIEXPRESS_SELECTORS);
+      expect(result.kind).toBe('ok');
+      if (result.kind !== 'ok') return;
+      expect(result.lines[0]!.unitPriceCents).toBeUndefined();
+      expect(result.lines[1]!.unitPriceCents).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+  it('detecta cesta vacía y página que no es cesta', () => {
+    const restoreEmpty = mockAliExpressDom({ hasCartWrap: true, hasEmpty: true });
+    try {
+      expect(captureAliExpressCart(ALIEXPRESS_SELECTORS)).toEqual({ kind: 'empty' });
+    } finally {
+      restoreEmpty();
+    }
+    const restoreOther = mockAliExpressDom({ hasCartWrap: false });
+    try {
+      expect(captureAliExpressCart(ALIEXPRESS_SELECTORS)).toEqual({ kind: 'not-a-cart' });
+    } finally {
+      restoreOther();
+    }
   });
 });
 
@@ -24,13 +181,19 @@ describe('mensajería', () => {
     expect(isRequest({ type: 'buy' })).toBe(false);
     expect(isRequest(null)).toBe(false);
   });
-  it('normaliza la captura: precio ausente sigue ausente, ids duplicados se separan, máximo 50 líneas', () => {
+  it('normaliza la captura: precio ausente sigue ausente, ids duplicados se separan, máximo 50 líneas y respeta selected', () => {
     const raw = { lineId: 'x', productId: 'p', title: 't', url: 'https://example.invalid', quantity: 1, variant: {} };
-    const snap = toSnapshot({ kind: 'ok', market: 'ES-peninsula', lines: [raw, { ...raw, unitPriceCents: 100 }, ...Array(60).fill(raw)] }, '2026-11-25T12:00:00Z');
+    const snap = toSnapshot({
+      kind: 'ok',
+      market: 'ES-peninsula',
+      lines: [raw, { ...raw, unitPriceCents: 100, selected: false }, ...Array(60).fill(raw)],
+    }, '2026-11-25T12:00:00Z');
     expect(snap.lines).toHaveLength(50);
     expect(snap.lines[0]!.unitPriceCents).toBeUndefined();
+    expect(snap.lines[0]!.selected).toBe(true);
+    expect(snap.lines[1]!.selected).toBe(false);
     expect(new Set(snap.lines.map(l => l.lineId)).size).toBe(50);
-    expect(snap.lines.every(l => l.marketplaceId === 'aliexpress' && l.selected && !l.locked)).toBe(true);
+    expect(snap.lines.every(l => l.marketplaceId === 'aliexpress' && !l.locked)).toBe(true);
   });
 });
 

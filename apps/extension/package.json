@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "package": "npm run build && cd dist && zip -qr ../alicart-optimizer.zip ."
+    "package": "npm run build && node package.mjs"
   },
   "dependencies": {
     "@cp/core": "0.0.0",

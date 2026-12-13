@@ -1,47 +1,27 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { handle } from '../../apps/api/src/app';
+import { EbayProvider } from '../../apps/api/src/ebay';
+import { ALIEXPRESS_SELECTORS, captureAliExpressCart } from '../../apps/extension/src/adapters/cart-capture';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { resolve, sep, extname } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { chromium, test, expect } from '@playwright/test';
 
-const root = resolve(__dirname, '../..');
+const root = resolve(import.meta.dirname, '../..');
 const dist = resolve(root, 'apps/extension/dist');
-let api: ChildProcess | undefined;
+let api: Server;
+let apiBase: string;
 let panelServer: Server | undefined;
 let panelUrl: string;
 
 test.beforeAll(async () => {
-  // Proceso directo, sin watch ni shell: la limpieza solo termina nuestra API.
-  api = spawn(process.execPath, ['--import', 'tsx', 'apps/api/src/server.ts'], {
-    cwd: root,
-    env: { ...process.env, PORT: '8787' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const child = api;
-  await new Promise<void>((resolveReady, reject) => {
-    let output = '';
-    const timer = setTimeout(() => finish(new Error(`La API no arrancó en 10 s.\n${output}`)), 10_000);
-    const onData = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.includes('API de demostración (SINTÉTICO) en http://127.0.0.1:8787')) finish();
-    };
-    const onError = (error: Error) => finish(error);
-    const onExit = (code: number | null) => finish(new Error(`La API terminó (${code}). ¿Está ocupado el puerto 8787?\n${output}`));
-    function finish(error?: Error) {
-      clearTimeout(timer);
-      child.stdout?.off('data', onData);
-      child.stderr?.off('data', onData);
-      child.off('error', onError);
-      child.off('exit', onExit);
-      if (error) reject(error);
-      else resolveReady();
-    }
-    child.stdout?.on('data', onData);
-    child.stderr?.on('data', onData);
-    child.once('error', onError);
-    child.once('exit', onExit);
-  });
+  const ebay = new EbayProvider({ env: {} });
+  api = createServer((req, res) => void handle(req, res, ebay));
+  api.listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  const bound = api.address();
+  if (!bound || typeof bound === 'string') throw new Error('Puerto de prueba no disponible');
+  apiBase = 'http://127.0.0.1:' + bound.port;
 
   // Servir exactamente el build local. file:// bloquea los módulos ES y envía
   // Origin: null a la API; no se relaja CORS ni se carga una extensión real.
@@ -83,14 +63,13 @@ test.afterAll(async () => {
       });
     }
   } finally {
-    if (api?.pid && api.exitCode === null && api.signalCode === null) {
-      const exited = once(api, 'exit');
-      api.kill('SIGTERM');
-      const timer = setTimeout(() => api?.kill('SIGKILL'), 3_000);
-      try { await exited; }
-      finally { clearTimeout(timer); }
-    }
+    api?.closeAllConnections();
+    api?.close();
   }
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(base => localStorage.setItem('settings.v1', JSON.stringify({ apiBase: base })), apiBase);
 });
 
 test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) => {
@@ -104,6 +83,176 @@ test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) 
   await expect(summary).toContainText('combinaciones evaluadas');
   await expect(summary).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('.cards button.card').first()).toBeVisible();
-  await expect(page.getByRole('note')).toContainText('datos sintéticos');
+  await expect(page.getByRole('note')).toContainText('SINTÉTICO');
   await expect(page.getByRole('note')).toBeVisible();
+});
+
+test('sin servidor compara y recupera la API en la próxima búsqueda', async ({ page }) => {
+  await page.route(apiBase + '/**', route => route.abort());
+  await page.goto(panelUrl);
+  await expect(page.locator('.summary')).toContainText('combinaciones evaluadas');
+  await expect(page.locator('.pill')).toHaveText('Sin servidor');
+  await page.getByText('Producto individual', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Producto', exact: true }).fill('BME280');
+  await page.getByLabel(/Catálogo SINTÉTICO/).check();
+  const search = page.getByRole('button', { name: 'Buscar opción más barata' });
+  await search.click();
+  await expect(page.locator('.winner')).toContainText('3,80');
+  await expect(page.locator('.alternatives')).toContainText('Variante incompatible');
+  await page.unroute(apiBase + '/**');
+  await search.click();
+  await expect(page.locator('.pill')).toHaveText('Conectado');
+  await expect(page.locator('.winner')).toContainText('3,80');
+});
+
+test('oferta manual solo gana con evidencia y costes completos', async ({ page }) => {
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('SINTÉTICO Z');
+  await product.getByText(/Identificación, variante/).click();
+  const identify = async (index: number) => {
+    const fields = product.locator('.inputs').nth(index);
+    await fields.getByLabel('Marca').fill('MarcaZ');
+    await fields.getByLabel('Modelo / MPN').fill('Z1');
+    await fields.getByLabel('Unidades por pack').fill('1');
+    await fields.getByLabel('Estado').selectOption('new');
+  };
+  await identify(0);
+  await product.getByText(/Añadir oferta manual/).click();
+  const manual = product.locator('.manual');
+  await manual.getByLabel('URL de la oferta').fill('https://example.org/z?tracking=remove');
+  await manual.getByLabel('Título del anuncio').fill('SINTÉTICO Z');
+  await identify(1);
+  await manual.getByLabel(/Precio unitario/).fill('8,99');
+  await manual.getByLabel(/Envío total/).fill('1');
+  await manual.getByText('Guardar y recalcular').click();
+  await expect(product.locator('.winner')).toContainText('9,99');
+  await expect(product.getByText('Abrir opción')).toHaveAttribute('href','https://example.org/z');
+  await manual.getByText('Quitar').click();
+  await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+});
+
+test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', headless: true, viewport: { width: 360, height: 800 },
+    args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist],
+  });
+  try {
+    await context.route('http://127.0.0.1:8787/**', route => route.abort());
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const page = await context.newPage();
+    await page.goto(new URL('/sidepanel.html', worker.url()).href);
+    await page.getByText('Usar carrito de ejemplo').click();
+    const total = page.locator('.summary .strong');
+    await expect(total).toContainText('€');
+    const before = await total.innerText();
+    await page.getByRole('tab', { name: /Productos/ }).click();
+    const manual = page.locator('.line .manual').first();
+    await manual.locator('summary').click();
+    await manual.getByLabel('URL de la oferta').fill('https://example.invalid/test');
+    await manual.getByLabel('Título del anuncio').fill('Placa ESP32-DevKitC V4');
+    await manual.getByLabel('Marca').fill('Espressif');
+    await manual.getByLabel('Modelo / MPN').fill('ESP32-DEVKITC-32E');
+    await manual.getByLabel('Unidades por pack').fill('1');
+    await manual.getByLabel('Estado').selectOption('new');
+    await manual.getByLabel('Variante').fill('módulo=WROOM-32E');
+    await manual.getByLabel(/Precio unitario/).fill('1');
+    await manual.getByLabel(/Envío total/).fill('0');
+    await manual.getByText('Guardar y recalcular').click();
+    await expect(total).not.toHaveText(before);
+    await expect(page.locator('.line').first()).toContainText('Amazon.es a 1,00');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await context.close(); }
+});
+
+test('SINTÉTICO · el aviso del icono optimiza una sola vez sin pedir otra acción', async ({page}) => {
+  const snapshot = await (await page.request.get(apiBase + '/api/demo-cart')).json();
+  await page.addInitScript(snap => {
+    const click = { at:Date.now(), tabId:10 };
+    let consumed = false;
+    Object.assign(window, { chrome: {
+      windows: { getCurrent: async () => ({ id:5 }) },
+      tabs: { query: async () => [{ id:10 }] },
+      storage: { session: {
+        get:async () => consumed ? {} : { 'optimize:5':click },
+        remove:async () => { consumed = true; },
+        onChanged:{ addListener:()=>{}, removeListener:()=>{} },
+      } },
+      runtime: { id:'SINTETICO', sendMessage:async () => {
+        sessionStorage.setItem('captures', String(Number(sessionStorage.getItem('captures'))+1));
+        return {ok:true, source:'fixture', snapshot:snap};
+      } },
+    } });
+  }, snapshot.snapshot);
+  await page.goto(panelUrl.split('?')[0]!);
+  await expect(page.locator('.direct')).toContainText('Cesta optimizada');
+  await expect(page.locator('.summary')).toContainText('3,31');
+  await expect(page.locator('.direct a')).toHaveCount(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem('captures'))).toBe('1');
+});
+
+test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora recomendados y USD', async ({ page }) => {
+  await page.setContent(`
+    <div class="cart-wrap">
+      <div class="cart-main">
+        <div class="cart-list">
+          <div class="group-shop-container">
+            <a href="//www.aliexpress.com/store/4704089">JINGLIN 3D Store</a>
+            <div class="cart-product activity_cart_product">
+              <div class="cart-product-checkbox">
+                <label class="comet-v2-checkbox comet-v2-checkbox-checked"><input type="checkbox" checked /></label>
+              </div>
+              <a class="cart-product-name-title" href="https://www.aliexpress.com/item/1005007334673200.html?mp=1&pdp_npi=test">Bolsa Filamento 3D</a>
+              <div class="cart-product-sku">2 hand pump</div>
+              <div class="cart-product-price-buynow">4,09€</div>
+              <div class="cart-product-block-tax">Precio con IVA incluido | Se aplicarán cargos de importación</div>
+              <div class="cart-product-ship-freight">Gastos de envío: 1,36€</div>
+              <input type="text" class="comet-v2-input-number-input" value="2" />
+            </div>
+          </div>
+          <div class="group-shop-container">
+            <a href="//www.aliexpress.com/store/1105388916">Shop1105388916 Store</a>
+            <div class="cart-product activity_cart_product">
+              <div class="cart-product-checkbox">
+                <label class="comet-v2-checkbox"><input type="checkbox" /></label>
+              </div>
+              <a class="cart-product-name-title" href="https://www.aliexpress.com/item/1005013410896570.html?mp=1">Bolsa Vacío USB</a>
+              <div class="cart-product-sku">Basic Sets 1</div>
+              <div class="cart-product-price-buynow">US $11.36</div>
+              <input type="text" class="comet-v2-input-number-input" value="1" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cart-recommend">
+      <div class="cart-product">
+        <a class="cart-product-name-title" href="https://es.aliexpress.com/item/9999999999.html">Recomendado fuera de cesta</a>
+        <div class="cart-product-price-buynow">9,99€</div>
+      </div>
+    </div>
+  `);
+  const result = await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+  expect(result.kind).toBe('ok');
+  if (result.kind !== 'ok') return;
+  expect(result.lines).toHaveLength(2);
+  expect(result.lines[0]).toMatchObject({
+    productId: '1005007334673200',
+    sellerId: '4704089',
+    url: 'https://www.aliexpress.com/item/1005007334673200.html',
+    unitPriceCents: 409,
+    shippingCents: 136,
+    importDutyNotice: true,
+    quantity: 2,
+    selected: true,
+    variant: { sku: '2 hand pump' },
+  });
+  expect(result.lines[1]).toMatchObject({
+    productId: '1005013410896570',
+    sellerId: '1105388916',
+    selected: false,
+    quantity: 1,
+    variant: { sku: 'Basic Sets 1' },
+  });
+  expect(result.lines[1]!.unitPriceCents).toBeUndefined();
 });

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allowedOrigin, analyze, findOffers, parseLine } from '../src/app';
+import { allowedOrigin, analyze as analyzeWithProvider, compareProduct as compareWithProvider, findOffers, parseLine } from '../src/app';
 import { DEMO_LINES, demoSnapshot } from '../src/catalog';
+import { EbayProvider } from '../src/ebay';
+
+// The demo suite always stays offline, even when the developer exports real credentials.
+const analyze = (body: unknown) => analyzeWithProvider(body, new EbayProvider({ env: {} }));
+const compareProduct = (body: unknown) => compareWithProvider(body, new EbayProvider({ env: {} }));
 
 describe('API de demostración (SINTÉTICO)', () => {
   it('el motor decide la coincidencia: rechaza ESP8266, pack de 2 y 5 V', () => {
@@ -54,5 +59,97 @@ describe('API de demostración (SINTÉTICO)', () => {
     expect(allowedOrigin('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBeDefined();
     expect(allowedOrigin('http://127.0.0.1:5173')).toBeDefined();
     expect(allowedOrigin('https://evil.example')).toBeUndefined();
+  });
+
+  it('compareProduct encuentra la opción más barata y descarta incompatibles', async () => {
+    // Por título libre sin MPN/GTIN: encuentra candidatos pero el motor mantiene criterio conservador ('uncertain').
+    const byTitle = await compareProduct({
+      product: {
+        title: 'Sensor BME280 I2C',
+        brand: 'Bosch',
+        variant: { tensión: '3.3 V' },
+        unitPriceCents: 412,
+        sellerId: 'ali-sensores',
+      },
+    });
+    expect(byTitle.offers.length).toBeGreaterThan(0);
+    expect(byTitle.offers.find(o => o.productId === 'amz-bme280-5v')?.match).toBe('rejected');
+
+    // Con MPN verificado: eBay SINTÉTICO (380 céntimos + 0 envío) gana frente a AliExpress (412 + 199 = 611).
+    const res = await compareProduct({
+      product: {
+        title: 'Sensor BME280 I2C',
+        brand: 'Bosch',
+        mpn: 'BME280',
+        variant: { tensión: '3.3 V' },
+        unitPriceCents: 412,
+        sellerId: 'ali-sensores',
+      },
+    });
+    expect(res.cheapest).not.toBeNull();
+    expect(res.cheapest!.offer.marketplaceId).toBe('ebay-es');
+    expect(res.cheapest!.totalCents).toBe(380);
+    expect(res.offers.find(o => o.productId === 'amz-bme280-5v')?.match).toBe('rejected');
+  });
+
+  it('compareProduct acepta ofertas manuales de otras tiendas y elige la más barata verificada', async () => {
+    const res = await compareProduct({
+      product: {
+        title: 'Placa ESP32-DevKitC V4',
+        brand: 'Espressif',
+        mpn: 'ESP32-DEVKITC-32E',
+        variant: { módulo: 'WROOM-32E' },
+        unitPriceCents: 690,
+        sellerId: 'ali-tienda-norte',
+        packSize: 1,
+        condition: 'new',
+      },
+      customOffers: [
+        {
+          marketplaceId: 'pccomponentes',
+          title: 'Placa ESP32-DevKitC V4',
+          brand: 'Espressif',
+          mpn: 'ESP32-DEVKITC-32E',
+          variant: { módulo: 'WROOM-32E' },
+          packSize: 1,
+          condition: 'new',
+          unitPriceCents: 550,
+          shippingCents: 0,
+          url: 'https://www.pccomponentes.com/ejemplo-esp32',
+        },
+        {
+          // Debe descartarse por familia ESP8266 aunque sea más barata.
+          marketplaceId: 'pccomponentes',
+          title: 'Placa ESP8266 NodeMCU',
+          brand: 'Espressif',
+          mpn: 'ESP32-DEVKITC-32E',
+          variant: { módulo: 'WROOM-32E' },
+          packSize: 1,
+          condition: 'new',
+          unitPriceCents: 200,
+          shippingCents: 0,
+          url: 'https://www.pccomponentes.com/ejemplo-esp8266',
+        },
+      ],
+    });
+    expect(res.cheapest).not.toBeNull();
+    expect(res.cheapest!.offer.marketplaceId).toBe('pccomponentes');
+    expect(res.cheapest!.totalCents).toBe(550);
+    expect(res.result.original.coverage['pccomponentes']).toBe('manual');
+  });
+
+  it('compareProduct no inventa un total barato si faltan precio o envío', async () => {
+    const res = await compareProduct({
+      product: { title: 'Producto único sin catálogo' },
+      customOffers: [
+        {
+          marketplaceId: 'amazon-es',
+          title: 'Producto único sin catálogo',
+          url: 'https://www.amazon.es/dp/B000000000',
+          unitPriceCents: 999,
+        },
+      ],
+    });
+    expect(res.cheapest).toBeNull();
   });
 });

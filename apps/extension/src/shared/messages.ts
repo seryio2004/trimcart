@@ -12,19 +12,26 @@ export function isRequest(value: unknown): value is Request {
   return typeof value === 'object' && value !== null && (value as { type?: unknown }).type === 'capture-cart' && Object.keys(value).length === 1;
 }
 
+export interface CapturedCartLine extends CartLine {
+  shippingCents?: number;
+  importDutyNotice?: boolean;
+}
+
 /** Convierte la captura cruda (dato no confiable de la página) en un CartSnapshot del contrato. */
 export function toSnapshot(result: Extract<CaptureResult, { kind: 'ok' }>, now = new Date().toISOString()): CartSnapshot {
   const seen = new Set<string>();
-  const lines: CartLine[] = result.lines.slice(0, 50).map((raw: RawLine, i) => {
+  const lines: CapturedCartLine[] = result.lines.slice(0, 50).map((raw: RawLine, i) => {
     let lineId = raw.lineId;
     if (seen.has(lineId)) lineId = `${lineId}-${i}`;
     seen.add(lineId);
-    const line: CartLine = { lineId, marketplaceId: 'aliexpress', productId: raw.productId, title: raw.title, url: raw.url,
-      quantity: raw.quantity, variant: raw.variant, selected: true, locked: false };
+    const line: CapturedCartLine = { lineId, marketplaceId: 'aliexpress', productId: raw.productId, title: raw.title, url: raw.url,
+      quantity: raw.quantity, variant: raw.variant, selected: raw.selected ?? true, locked: false };
     if (raw.unitPriceCents !== undefined) line.unitPriceCents = raw.unitPriceCents;
+    if (raw.shippingCents !== undefined) line.shippingCents = raw.shippingCents;
+    if (raw.importDutyNotice) line.importDutyNotice = true;
     for (const key of ['sellerId', 'brand', 'mpn', 'gtin'] as const) if (raw[key]) line[key] = raw[key];
     return line;
   });
-  const fingerprint = JSON.stringify(lines.map(l => [l.productId, l.sellerId ?? null, l.quantity, l.unitPriceCents ?? null]));
+  const fingerprint = JSON.stringify(lines.map(l => [l.productId, l.sellerId ?? null, l.quantity, l.unitPriceCents ?? null, l.shippingCents ?? null, l.selected]));
   return { fingerprint, lines, market: result.market, capturedAt: now };
 }

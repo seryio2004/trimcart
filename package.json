@@ -13,16 +13,19 @@
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "playwright test",
     "build": "npm run build --workspaces --if-present",
-    "package": "npm run build -w apps/extension && cd apps/extension/dist && zip -r ../../../comparador-precios-extension.zip .",
+    "package": "npm run build -w apps/extension && node apps/extension/package.mjs",
     "dev:api": "npm run dev -w apps/api",
     "dev:ext": "npm run dev -w apps/extension",
     "demo": "npm run dev -w apps/api",
-    "pretest:e2e": "npm run build -w apps/extension"
+    "pretest:e2e": "npm run build -w apps/extension",
+    "dev:mcp": "npm run dev -w apps/mcp",
+    "sampler": "npm run build -w apps/mcp && node apps/mcp/sampler.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@playwright/test": "^1.65.1",
+    "fflate": "^0.8.4"
   }
 }
