@@ -187,4 +187,4 @@ Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build 
 
 **2026-12-13 (gemini) — marca TrimCart, README renovado y publicación en GitHub (a petición del usuario).**
 - Renombrado visible a **TrimCart** en `README.md`, `apps/extension/public/manifest.json` y `apps/extension/src/sidepanel/App.tsx`.
-- Verificación completa verde (158 Vitest + 7 E2E Playwright + build + ZIP). Publicado en `git@github.com:seryio2004/trimcart.git` (`main`).
+- Verificación completa verde (158 Vitest + 7 E2E Playwright + build + ZIP). Publicado en `git@github.com:seryio2004/trimcart.git` (`main`). README traducido a inglés para GitHub/AliExpress Portals.
