@@ -2,6 +2,9 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { CartLine, Offer, ProviderStatus } from '@cp/core';
 import { euroCents } from './ebay';
+import { promotionLink } from './winners';
+
+type CatalogOffer = Offer & { affiliate?: true; directUrl?: string };
 
 export function loadAliEnv(env: NodeJS.ProcessEnv = process.env, path = new URL('../.env', import.meta.url)): void {
   let content: string;
@@ -10,7 +13,7 @@ export function loadAliEnv(env: NodeJS.ProcessEnv = process.env, path = new URL(
     throw new Error('No se puede leer la configuración local de AliExpress');
   }
   for (const line of content.split(/\r?\n/)) {
-    const m = /^\s*(ALIEXPRESS_APP_KEY|ALIEXPRESS_APP_SECRET|ALIEXPRESS_GATEWAY|ALIEXPRESS_LEGACY_TOP)\s*=\s*(.*?)\s*$/.exec(line);
+    const m = /^\s*(ALIEXPRESS_APP_KEY|ALIEXPRESS_APP_SECRET|ALIEXPRESS_GATEWAY|ALIEXPRESS_LEGACY_TOP|ALIEXPRESS_TRACKING_ID|ALIEXPRESS_AFFILIATE_LINKS)\s*=\s*(.*?)\s*$/.exec(line);
     if (!m || env[m[1]!] !== undefined) continue;
     let value = m[2]!;
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
@@ -25,6 +28,8 @@ export function loadAliEnv(env: NodeJS.ProcessEnv = process.env, path = new URL(
 export class AliCatalog {
   #key: string;
   #secret: string;
+  #trackingId: string;
+  #affiliateLinks: boolean;
   #gateway: 'open-platform' | 'legacy-top' | null;
   #until = 0;
   #fetch: typeof fetch;
@@ -34,11 +39,13 @@ export class AliCatalog {
     this.#gateway = gateway === 'open-platform' ? 'open-platform' : legacy ? 'legacy-top' : null;
     this.#key = this.#gateway ? env.ALIEXPRESS_APP_KEY?.trim() ?? '' : '';
     this.#secret = env.ALIEXPRESS_APP_SECRET?.trim() ?? '';
+    this.#trackingId = env.ALIEXPRESS_TRACKING_ID?.trim() ?? '';
+    this.#affiliateLinks = env.ALIEXPRESS_AFFILIATE_LINKS === 'enabled' && !!this.#trackingId;
     this.#fetch = request;
   }
   get enabled() { return !!(this.#gateway && this.#key && this.#secret); }
 
-  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: Offer[]; status: ProviderStatus}> {
+  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus}> {
     const keywords = (line.gtin || (line.mpn ? [line.brand,line.mpn].filter(Boolean).join(' ') : line.title)).trim();
     if (!this.enabled || !keywords || /https?:|@|www\.|Producto por URL/i.test(keywords)) return { offers: [], status: 'not-queried' };
     if (budget.remaining <= 0 || Date.now() < this.#until) return { offers: [], status: 'error' };
@@ -57,6 +64,7 @@ export class AliCatalog {
         keywords: keywords.slice(0,100), page_size: '3', sort: 'SALE_PRICE_ASC',
         ship_to_country: 'ES', target_currency: 'EUR', target_language: 'ES',
       };
+      if (this.#trackingId) params.tracking_id = this.#trackingId;
       const payload = Object.keys(params).sort().map(k => k + params[k]).join('');
       params.sign = createHmac(isOpen ? 'sha256' : 'md5', this.#secret).update(payload).digest('hex').toUpperCase();
       const endpoint = isOpen ? 'https://api-sg.aliexpress.com/sync' : 'https://eco.taobao.com/router/rest';
@@ -69,7 +77,7 @@ export class AliCatalog {
       if (data?.resp_code !== 200) throw new Error();
       const products = data.result?.products?.product;
       if (!Array.isArray(products) && data.result?.current_record_count !== 0) throw new Error();
-      const offers: Offer[] = [];
+      const offers: CatalogOffer[] = [];
       for (const product of (products ?? []).slice(0,3)) {
         const raw = product?.product_detail_url;
         if (typeof raw !== 'string' || typeof product.product_title !== 'string' || !product.product_title.trim()) continue;
@@ -77,8 +85,11 @@ export class AliCatalog {
         if (!id || id !== String(product.product_id) || id === line.productId) continue;
         const price = euroCents({ value: product.target_sale_price, currency: product.target_sale_price_currency });
         if (price === undefined) continue;
+        const directUrl = raw.split(/[?#]/)[0]!;
+        const promo = this.#affiliateLinks ? promotionLink(product.promotion_link, id) : undefined;
         offers.push({ marketplaceId:'aliexpress', productId:id, title:product.product_title.slice(0,500),
-          url:raw.split(/[?#]/)[0]!, unitPriceCents:price, variant:{}, match:'uncertain', evidence:'explicit', retrievedAt });
+          ...(promo ? { url: promo, affiliate: true, directUrl } : { url: directUrl }),
+          unitPriceCents:price, variant:{}, match:'uncertain', evidence:'explicit', retrievedAt });
       }
       return { offers, status: 'ok' };
     } catch {

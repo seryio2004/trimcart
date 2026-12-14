@@ -1,0 +1,9 @@
+name = "trimcart-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALIEXPRESS_TRACKING_ID = "default"
+ALIEXPRESS_AFFILIATE_LINKS = "enabled"
+DAILY_LIMIT = "4000"
+# ALLOWED_ORIGIN = "https://trimcart.app"

@@ -206,3 +206,39 @@ describe('manifest MV3', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/<all_urls>|cookies|debugger|unsafe-eval/);
   });
 });
+
+describe('SINTÉTICO · límites del carrito visible', () => {
+  const product = { title: 'SINTÉTICO Z', qty: '1', href: 'https://es.aliexpress.com/item/123.html', checked: true };
+  it('no cobra umbrales de portes ni confunde precios promocionales con un importe único', () => {
+    const restore = mockAliExpressDom({ products: [
+      { ...product, price: 'EUR 1 234,50', shipping: 'Envío gratis a partir de 10 €' },
+      { ...product, price: '2,50 € – 5,00 €', shipping: 'Envío gratis con Choice' },
+      { ...product, price: '-1,00 €', shipping: 'Envío en 3 días · 1,20 €' },
+      { ...product, price: '€0.09', shipping: 'Free shipping' },
+      { ...product, price: '1.234,56 EUR', shipping: 'Envío: 0,00 €' },
+    ] });
+    try {
+      const result = captureAliExpressCart(ALIEXPRESS_SELECTORS);
+      if (result.kind !== 'ok') throw Error(result.kind);
+      expect(result.lines.map(l => [l.unitPriceCents, l.shippingCents])).toEqual([
+        [123450, undefined], [undefined, undefined], [undefined, undefined], [9, 0], [123456, 0],
+      ]);
+    } finally { restore(); }
+  });
+
+  it('no inventa unidades ni analiza una cesta truncada o en carga', () => {
+    for (const products of [[], [{ ...product, qty: '' }], [{ ...product, qty: '0' }], Array(51).fill(product)]) {
+      const restore = mockAliExpressDom({ products });
+      try {
+        expect(captureAliExpressCart(ALIEXPRESS_SELECTORS).kind).toBe(products.length > 50 ? 'too-large' : 'incomplete');
+      } finally { restore(); }
+    }
+  });
+
+  it('cambia la huella al cambiar la variante o el mercado', () => {
+    const snap = (sku: string, market: string) => toSnapshot({ kind: 'ok', market, lines: [{
+      lineId: '1', productId: '1', title: 'SINTÉTICO', url: product.href, quantity: 1, variant: { sku },
+    }] }).fingerprint;
+    expect(new Set([snap('A', 'ES'), snap('B', 'ES'), snap('A', 'FR')]).size).toBe(3);
+  });
+});

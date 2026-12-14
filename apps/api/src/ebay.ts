@@ -41,7 +41,9 @@ export function euroCents(x: unknown): number | undefined {
 function itemUrl(x: unknown): string | undefined {
   try {
     const u = new URL(String(x));
-    if (u.protocol !== 'https:' || u.username || u.password || !/(^|\.)ebay\.[a-z.]+$/.test(u.hostname)) return undefined;
+    if (u.protocol !== 'https:' || u.username || u.password || u.port ||
+        !/(^|\.)ebay\.(es|com|de|fr|it|co\.uk|com\.au|ca|at|be|ch|ie|nl|pl)$/.test(u.hostname) ||
+        !/^\/itm\/(?:[^/]+\/)?\d+\/?$/.test(u.pathname)) return undefined;
     u.search = ''; u.hash = ''; return u.href;
   } catch { return undefined; }
 }
@@ -116,15 +118,19 @@ export class EbayProvider {
   }
   async search(line: CartLine, budget = this.budget()): Promise<SearchResult> {
     if (this.mode === 'synthetic') return { offers: [], status: 'manual', reason: 'Sin credenciales; usar catálogo SINTÉTICO' };
+    const term = line.gtin || (line.brand && line.mpn ? line.brand + ' ' + line.mpn : line.title);
+    if (!term.trim() || /https?:|@|www\.|Producto por URL/i.test(term)) return { offers: [], status: 'not-queried' };
     const normalize = (s: string) => s.normalize('NFKC').replace(/[^\p{L}\p{N}\s.+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
     const params = new URLSearchParams({ limit: '3', filter: 'buyingOptions:{FIXED_PRICE}' });
-    if (line.gtin?.trim()) params.set('gtin', normalize(line.gtin));
-    else params.set('q', normalize(line.brand && line.mpn ? `${line.brand} ${line.mpn}` : line.title));
+    params.set(line.gtin ? 'gtin' : 'q', normalize(term));
     const key = params.toString();
     try {
       let cached = this.#cache.get(key);
       if (!cached || cached.until <= this.#now()) {
+        // Agotar el presupuesto de una cesta no bloquea la siguiente ni prolonga la pausa.
+        if (budget.remaining <= 0 || this.#now() < this.#cooldown) return { offers: [], status: 'error' };
         const token = await this.#accessToken(budget);
+        if (budget.remaining <= 0) return { offers: [], status: 'error' };
         const data = await this.#request(`/buy/browse/v1/item_summary/search?${key}`, { method: 'GET', headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': this.marketplaceId, Accept: 'application/json' } }, budget);
         if (!Array.isArray(data.itemSummaries) && data.total !== 0) throw new Error('response');
         cached = { until: this.#now() + 60000, retrievedAt: new Date(this.#now()).toISOString(), items: Array.isArray(data.itemSummaries) ? data.itemSummaries.slice(0, 3) : [] };

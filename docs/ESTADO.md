@@ -229,3 +229,18 @@ Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build 
 - **Landing (`landing/index.html`, excluida de Git):** bloque `#tasas-ue` actualizado con el caso real medido (14/12/2026: `16,71 € → 10,41 €`, −38 %) y enlaces a `AliExpress UE`, `eBay UE`, `Amazon.es` y `PcComponentes`, manteniendo el recibo sintético y el nivel fiscal C debidamente etiquetados.
 - **MCP (`apps/mcp/src/assisted.ts`, `tests/stdio.test.ts`):** añadido recurso `alicart://cost_reduction_rules` y actualizadas las instrucciones del prompt `comprar_en_aliexpress` con las 4 reglas empíricas (agrupar familia HS en mismo vendedor, consolidar unidades en mismo anuncio, priorizar almacén real UE 3–7 días con `euOnly=true`, y contrastar total A/B/A sin pagar).
 - **Verificación:** `npm run typecheck && npm run lint && npm test && npm run build` **VERDES** (**160 tests Vitest**: 107 core + 16 MCP + 8 extensión + 29 API). Sin commit.
+
+**2026-12-14 (gemini) — soporte opcional de `tracking_id` / `promotion_link` en AliExpress Open Platform y aviso de coste cero en landing (sin commit).**
+- `apps/api/src/aliexpress.ts` + `.env.example` + `tests/aliexpress.test.ts`: soporte opt-in `ALIEXPRESS_TRACKING_ID` y `ALIEXPRESS_AFFILIATE_LINKS=enabled` (valida que `promotion_link` pertenezca a `s.click.aliexpress.com` o `*.aliexpress.com`; apagado por defecto mantiene enlaces limpios).
+- `landing/index.html` (`#privacidad`): aclarado explícitamente que los enlaces de afiliado **no suponen ningún coste extra ni cambian el precio para el usuario**.
+- Verificación: `npm run typecheck && npm test -w apps/api` **VERDES** (**30 tests en `apps/api`**, **161 Vitest en total**). Sin commit.
+
+**2026-12-14 (gemini) — API oficial de AliExpress Open Platform conectada y verificada en vivo (`api-sg.aliexpress.com/sync`).**
+- Configurado `apps/api/.env` en local (`chmod 600`, ignorado por Git) con las credenciales del operador mediante `request_secret` (`ALIEXPRESS_GATEWAY=open-platform`, `ALIEXPRESS_TRACKING_ID=default`, `ALIEXPRESS_AFFILIATE_LINKS=enabled`).
+- `npm run aliexpress:check -w apps/api` → **VERDE** (`{"gateway":"open-platform","status":"ok","offers":3,"pricedOffers":3}`, precios reales en EUR con `ship_to_country=ES` y `promotion_link` oficial verificado). Sin commit.
+
+**2026-12-14 (gemini + gpt-6.3-astra) — proxy Cloudflare Workers (`apps/worker/`), hilo de lanzamiento en inglés (`docs/LAUNCH-X.md`) y repaso final pre-lanzamiento (Astra 6.3).**
+- **Proxy público (`apps/worker/`):** Cloudflare Worker sin dependencias Node (`Web Crypto` HMAC-SHA256 contra `api-sg.aliexpress.com/sync`), caché compartida de 4 h (`caches.default`), rate-limit por IP (20 req/min), tope diario suave (`DAILY_LIMIT`), CORS estricto, guía de despliegue en 3 comandos y 3 tests Vitest verdes.
+- **Kit X (`docs/LAUNCH-X.md`):** hilo de 6 tuits en inglés (todos verificados ≤ 266 caracteres, apto sin X Premium) con las cifras reales medidas el 14/12/2026.
+- **Repaso pre-lanzamiento (Astra 6.3):** mejoras de captura en extensión (precios ambiguos, portes condicionados, conservación de formulario al conceder permiso), aviso explícito de afiliación sin coste extra + enlace directo alternativo, corrección de inicialización de AliExpress en API y marca unificada TrimCart en MCP.
+- **Verificación integral:** `typecheck`, `lint`, **177 pruebas unitarias Vitest**, `build`, `package` (ZIP actualizado), **8 E2E Playwright** y `aliexpress:check` en vivo **VERDES**. Publicado en `git@github.com:seryio2004/trimcart.git` (`main`). Sin secretos ni `landing/`/`video/` en el repo público.

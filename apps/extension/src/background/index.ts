@@ -9,8 +9,13 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.action.onClicked.addListener(tab => {
   if (tab.id === undefined) return;
   const key = 'optimize:' + tab.windowId;
-  const click = { tabId: tab.id, at: Date.now() };
-  void chrome.sidePanel.open({ windowId: tab.windowId }).then(() => chrome.storage.session.set({ [key]: click }));
+  const kind = pageKind(tab.url);
+  const cart = kind === 'fixture' || (kind === 'aliexpress' && new URL(tab.url!).pathname === '/p/shoppingcart/index.html');
+  // En una ficha, el gesto concede activeTab sin reemplazar la cesta ni cerrar el formulario.
+  void chrome.sidePanel.open({ windowId: tab.windowId }).then(() => {
+    if (cart) return chrome.storage.session.set({ [key]: { tabId: tab.id, at: Date.now() } });
+    return chrome.storage.session.remove(key);
+  });
 });
 
 async function capture(): Promise<CaptureResponse> {
@@ -25,13 +30,13 @@ async function capture(): Promise<CaptureResponse> {
       : await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureCart, args: [FIXTURE_SELECTORS] });
     const result = injection?.result;
     if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
-    if (result.kind === 'empty') return { ok: false, reason: 'empty' };
+    if (result.kind === 'empty' || result.kind === 'incomplete' || result.kind === 'too-large') return { ok: false, reason: result.kind };
     if (result.kind !== 'ok') return { ok: false, reason: 'not-a-cart' };
     return { ok: true, snapshot: toSnapshot(result), source: kind === 'fixture' ? 'fixture' : 'aliexpress' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // Sin gesto reciente o sin permiso de host: pedir al usuario que vuelva a pulsar el icono.
-    return { ok: false, reason: /permission|access/i.test(detail) ? 'no-permission' : 'error', detail };
+    return { ok: false, reason: /permission|access/i.test(detail) ? 'no-permission' : 'error' };
   }
 }
 
@@ -48,13 +53,13 @@ async function captureOffer(): Promise<OfferCaptureResponse> {
     return { ok: true, offer: result.offer };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: /permission|access/i.test(detail) ? 'no-permission' : 'error', detail };
+    return { ok: false, reason: /permission|access/i.test(detail) ? 'no-permission' : 'error' };
   }
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   // Solo mensajes de páginas de la propia extensión (el Side Panel), nunca de content scripts.
   if (sender.id !== chrome.runtime.id || sender.tab || !isRequest(message)) return false;
-  void (message.type === 'capture-offer' ? captureOffer() : capture()).then(sendResponse);
+  void (message.type === 'capture-offer' ? captureOffer() : capture()).then(sendResponse, () => sendResponse({ ok: false, reason: 'error' }));
   return true;
 });

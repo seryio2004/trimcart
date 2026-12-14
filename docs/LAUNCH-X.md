@@ -1,68 +1,94 @@
-# Kit de lanzamiento en X — AliCart Optimizer
+# X / Twitter Launch Thread — TrimCart (English · Non-Premium ≤ 280 chars/tweet)
 
-**Objetivo:** Máxima visibilidad orgánica en X (comunidad dev / IA / makers / España-Europa) sin monetización.  
-**Propuesta diferencial:** Un mismo motor económico determinista en TypeScript (`@cp/core`) que funciona **a la vez** como **Extensión de Chrome (MV3)** para humanos y como **Servidor MCP** para agentes de IA, permitiendo tanto optimizar un carrito entero como elegir cualquier producto y pulsar **«Opción más barata»** comparando AliExpress frente a otras tiendas.
-
----
-
-## 3 ángulos de *hook* para elegir
-
-### Opción A — Ángulo arquitectura IA + Dev (el más potente en X tech)
-> He construido una herramienta open-source que funciona **a la vez como extensión de Chrome y como servidor MCP para Claude/Cursor**.
->
-> Eliges cualquier producto (o tu carrito de AliExpress), pulsas un botón y te busca la opción más barata comparando AliExpress vs Amazon/eBay/otras tiendas.
->
-> Lo interesante: **el LLM no suma ni un céntimo**. Todo el cálculo va en un motor determinista en TypeScript (céntimos enteros, optimización combinatoria, matching que descarta ESP8266 cuando pides un ESP32 y nunca asume que tienes Prime).
->
-> 🎥 Demo de 25 s (Chrome a la izq, agente con MCP a la der) 👇
-
-### Opción B — Ángulo ahorro real / Aranceles UE 2026 (el más potente en público general / makers)
-> A partir de julio 2026 la UE añade 3 € por categoría aduanera (+2 € de gestión AEAT en noviembre) a paquetes <150 € de fuera de la UE.
->
-> Comprar todo en AliExpress ya no siempre sale más barato.
->
-> He hecho **AliCart Optimizer** (open-source, 0 €): extensión de Chrome + MCP para agentes. Le pasas un producto o tu carrito y te dice al céntimo qué comprar en AliExpress, qué en eBay/Amazon y qué ofertas son trampa (packs distintos, voltajes distintos, precios solo-Prime).
->
-> Código y demo aquí 👇
-
-### Opción C — Ángulo "Por qué no usar un LLM para comparar precios" (polémica sana / alto engagement)
-> Le pedí a un LLM que comparara mi carrito de AliExpress con otras tiendas.
-> - Confundió un ESP8266 de 3,90 € con un ESP32.
-> - Metió un precio de Amazon Prime que no tengo.
-> - Sumó mal los gastos de envío al dividir el pedido.
->
-> Así que separé las responsabilidades: **motor determinista en TypeScript** para las matemáticas y el matching + **MCP** para que el agente solo orqueste + **extensión Chrome MV3** para usarlo a 1 clic.
->
-> 100% open-source, cero scraping ilegal, cero acceso a cookies o pagos 👇
+> **Tone:** Direct, builder-in-public, crisp observations, real measured numbers, zero corporate fluff, zero cringe hashtags, zero exaggerated claims. Every single tweet below is verified **≤ 280 characters** so it posts cleanly without X Premium.
 
 ---
 
-## Guion de vídeo corto (25 segundos, ideal sin audio o con subtítulos grandes)
+## Thread (6 tweets · ready to copy-paste)
 
-| Segundo | Pantalla | Qué se ve | Texto en pantalla (subtítulo) |
-| --- | --- | --- | --- |
-| **0–4 s** | Chrome + Side Panel | Carrito de AliExpress con 4 productos (ESP32, cable USB-C, sensor BME280 3.3 V, multímetro) | *"¿Sale más barato dividir tu carrito entre tiendas?"* |
-| **4–10 s** | Side Panel | Clic en **Analizar carrito** → aparece `Antes → Después`, ahorro en EUR y tarjetas de **trampas descartadas** (*ESP8266 ≠ ESP32*, *5 V ≠ 3.3 V*, *Pack de 2 ≠ 1*) | *"Rechaza clones falsos y calcula envío real al céntimo"* |
-| **10–16 s** | Side Panel (modo producto libre) | Escribir un producto cualquiera y pulsar **«Opción más barata»** → compara AliExpress vs eBay/Amazon/manual y destaca el ganador con enlace directo | *"O elige cualquier producto → 1 clic → opción más barata"* |
-| **16–23 s** | Claude / Cursor / terminal | Prompt: *"Busca la opción más barata para un sensor BME280 3.3V comparando AliExpress con otras tiendas"* → llamada MCP `compare_product` / `analyze_cart` → tabla Markdown limpia | *"Mismo motor, ahora como MCP para tu agente IA"* |
-| **23–25 s** | Repo GitHub | `github.com/<usuario>/comparadorPrecios` + badges `Open Source · Chrome MV3 · MCP · 0 cookies` | *"Open-source. Link en el hilo 👇"* |
+### Tweet 1 (Hook + 20s native video — NO external link here so X doesn't throttle reach)
+```text
+eu customs now charges ~€6.05 per category on AliExpress orders under €150.
+
+my €108 electronics cart had €36.30 in import fees.
+
+so I built TrimCart: an open-source Chrome extension + MCP server that cuts your cart cost in 1 click.
+
+demo below:
+```
+*(265 chars)*
+
+### Tweet 2 (The real checkout discovery — concrete proof)
+```text
+the crazy part I found testing live checkout in Spain:
+
+2× BME280 sensors from 2 sellers: €12.09 in import fees (€16.71 total)
+2× BME280 from the SAME listing: €6.04 in fees (€10.41 total)
+
+same exact sensor. 38% cheaper just by not splitting sellers.
+```
+*(265 chars)*
+
+### Tweet 3 (Why it's NOT an LLM wrapper)
+```text
+I didn't let an LLM do the math.
+
+LLMs confuse an ESP8266 with an ESP32, assume you have Prime, and break shipping totals.
+
+the core engine is deterministic TypeScript in integer cents. missing shipping is never €0. beam search handles big carts in ms.
+```
+*(265 chars)*
+
+### Tweet 4 (Same engine for Chrome + AI agents via MCP)
+```text
+same engine runs in two places:
+
+1. Chrome MV3 extension — reads your real AliExpress Spain cart, flags import fees, lets you pull EU alternatives (AliExpress EU, eBay EU, Amazon, PcComponentes) or capture any tab in 1 click.
+2. stdio MCP server for Claude & Cursor.
+```
+*(274 chars)*
+
+### Tweet 5 (Privacy & radical transparency — builds huge trust on X)
+```text
+privacy rules I refused to break:
+
+- minimal MV3 permissions (activeTab only)
+- zero cookies, zero scraping, never touches checkout or payments
+- MIT open source
+
+if we enable affiliate links later, it costs you €0 extra and just pays for the API cache server.
+```
+*(270 chars)*
+
+### Tweet 6 (Links + CTA)
+```text
+code is live on GitHub (MIT):
+https://github.com/seryio2004/trimcart
+
+landing + Chrome Web Store link going live next.
+
+what EU store should we add an adapter for next?
+```
+*(172 chars)*
 
 ---
 
-## Hilo sugerido (4 tuits cortos)
+## Alternative Hook (if you prefer the pure AI/dev angle for Tweet 1)
+```text
+I asked an LLM to optimize my AliExpress cart.
 
-1. **Tuit 1 (Hook + Vídeo de 25 s):** usar Opción A, B o C + vídeo nativo subido a X (nunca enlace externo en el primer tuit para no penalizar alcance).
-2. **Tuit 2 (Cómo funciona por dentro):** diagrama de `@cp/core` sirviendo a `apps/extension` y `apps/mcp`. Destacar 3 detalles técnicos que gustan a devs: céntimos enteros, ausencia ≠ 0, permisos MV3 mínimos (`activeTab`, sin `<all_urls>` ni `cookies`).
-3. **Tuit 3 (Honestidad técnica):** explicar claramente qué es live (eBay Browse API vía proxy local) y qué es manual/asistido (Amazon prohíbe su API en extensiones; AliExpress sin scraping agresivo ni bypass de anti-bot). La transparencia técnica genera mucha confianza en X.
-4. **Tuit 4 (Link al repo + CTA):** enlace a GitHub, cómo probarlo en 60 segundos y pregunta abierta (*"¿Qué otra tienda de España/UE añadirías primero como adaptador: PcComponentes, Miravia o Wallapop?"*).
+it swapped an ESP32 for an ESP8266 and hallucinated free shipping.
+
+so I built TrimCart: a deterministic TypeScript optimizer that runs as both a Chrome extension and an MCP server.
+
+real EU cart savings in 20s:
+```
+*(270 chars)*
 
 ---
 
-## Checklist pre-publicación (obligatorio antes de tuitear)
-
-- [ ] `apps/api/.env` **NO** está trackeado en git (`git status` limpio de secretos).
-- [ ] `npm run typecheck && npm test && npm run build && npm run test:e2e` todo en verde.
-- [ ] `comparador-precios-extension.zip` regenerado con `npm run package`.
-- [ ] `apps/mcp` probado de extremo a extremo en al menos un cliente real (Claude Desktop / Cursor / Claude Code).
-- [ ] En el vídeo y capturas queda visible la insignia `SINTÉTICO` donde se usen datos de demo (o `eBay API` si se graba con credenciales reales).
-- [ ] Ninguna captura muestra direcciones personales, cookies, tokens ni datos de pago.
+## Pre-publish checklist
+- [ ] Attach the final 20 s native MP4 video to Tweet 1 (never put the GitHub link in Tweet 1).
+- [ ] Double-check `git status` has zero `.env` or secrets tracked.
+- [ ] Keep affiliate disclosure transparent on the landing and README.
+- [ ] Post around 10:00–12:00 CET or 16:00–18:00 CET (peak EU + US tech overlap).

@@ -153,3 +153,13 @@ describe('API de demostración (SINTÉTICO)', () => {
     expect(res.cheapest).toBeNull();
   });
 });
+
+it('SINTÉTICO · valida selección, costes y datos de todas las líneas antes de consultar', async () => {
+  for (const extra of [{ locked: 'false' }, { selected: 'false' }, { marketplaceId: 'constructor' },
+    { title: '   ' }, { shippingCents: -1 }, { unitPriceCents: Number.MAX_SAFE_INTEGER }]) {
+    expect(() => parseLine({ ...DEMO_LINES[0], ...extra })).toThrow();
+  }
+  const snapshot = { lines: [{ ...DEMO_LINES[0], shippingCents: 0, importDutyNotice: true }] };
+  expect((await analyze({ snapshot, demo: false })).result.original.totalCents).toBeUndefined();
+  await expect(analyze({ snapshot, demo: 'false' })).rejects.toThrow();
+});

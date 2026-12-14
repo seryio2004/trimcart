@@ -5,7 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const client = new Client({ name: 'test', version: '1' });
 beforeAll(async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ['--import','tsx','src/index.ts','--extension'],
-    env: { ALICART_PORT: '0', ALIEXPRESS_APP_KEY: '', ALIEXPRESS_APP_SECRET: '', EBAY_CLIENT_ID: '', EBAY_CLIENT_SECRET: '' } }));
+    env: { TRIMCART_SKIP_LOCAL_ENV: '1', ALICART_PORT: '0', ALIEXPRESS_APP_KEY: '', ALIEXPRESS_APP_SECRET: '', EBAY_CLIENT_ID: '', EBAY_CLIENT_SECRET: '' } }));
 });
 afterAll(() => client.close());
 const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
@@ -161,6 +161,15 @@ it('expone reglas empíricas de reducción de costes y tasas UE en recurso y pro
   expect(text).toContain('3–7 días');
   const prompt = await client.getPrompt({ name: 'comprar_en_aliexpress', arguments: { lista: '2 ESP32 y 1 BME280' } });
   const promptText = prompt.messages[0]!.content.type === 'text' ? prompt.messages[0]!.content.text : '';
-  expect(promptText).toContain('Agrupa la misma familia HS en el mismo vendedor');
+  expect(promptText).toContain('mismo vendedor');
+  expect(promptText).toContain('Se desconocen los grupos aduaneros');
+  expect(promptText).toContain('sin coste extra');
+  expect(text).not.toContain('evita por completo');
   expect(promptText).toContain('euOnly=true');
+});
+
+it('SINTÉTICO · sin selección no anuncia un total gratuito ni enlaces ganadores', async () => {
+  const response = await call('analyze_cart', { lines: [{ ...product, selected: false }] });
+  expect(response.structuredContent).toMatchObject({ optimizedCart: { status: 'incomplete', links: [] } });
+  expect(JSON.stringify(response.content)).toContain('Sin productos seleccionados');
 });

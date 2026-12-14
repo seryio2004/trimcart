@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, CartSnapshot, MarketplaceId, PlanSelection, PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './storage';
+import { DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
 import { Product, Manual, OfferGroups } from './Product';
 import { Icon } from './Icon';
@@ -24,6 +24,8 @@ const CAPTURE_PROBLEMS: Record<Exclude<CaptureResponse, { ok: true }>['reason'],
   'no-permission': { title: 'Falta permiso para leer esta pestaña', body: 'Pulsa el icono de la extensión estando en la página del carrito: así das permiso solo para esa pestaña.' },
   'not-a-cart': { title: 'Esta página no es un carrito compatible', body: 'Abre tu cesta en AliExpress España (es.aliexpress.com/p/shoppingcart/index.html) o usa el carrito de ejemplo.' },
   empty: { title: 'El carrito está vacío', body: 'Añade productos al carrito y vuelve a analizarlo.' },
+  incomplete: { title: 'La cesta aún no se puede leer completa', body: 'Espera a que se carguen los productos y comprueba las cantidades antes de volver a optimizar.' },
+  'too-large': { title: 'La cesta supera las 50 líneas', body: 'Para evitar totales parciales, compara los productos de uno en uno en «Producto individual».' },
   assisted: { title: 'Modo asistido en AliExpress', body: 'La lectura automática del carrito real aún no está validada. Mientras tanto, prueba con el carrito de ejemplo.' },
   error: { title: 'No se ha podido leer la página', body: 'Recarga la pestaña del carrito y vuelve a intentarlo.' },
 };
@@ -211,7 +213,7 @@ export function App() {
             {inExtension && <button className="link" disabled={busy} onClick={() => void captureFromTab()}>
               <Icon name="refresh" />Volver a optimizar</button>}
           </div>
-          {selectedCount === 0 ? <p className="warn">Selecciona al menos un producto en el carrito y vuelve a optimizar la cesta.</p> :
+          {selectedCount === 0 ? <p className="warn" role="status">Selecciona al menos un producto en el carrito y vuelve a optimizar la cesta.</p> :
             <Summary data={data} analyzing={busy} snapshot={snapshot} count={selectedCount} />}
         </>}
         <div className="demo-note" role="note">
@@ -221,6 +223,13 @@ export function App() {
         </div>
         {snapshot && <>
           <CartAudit snapshot={snapshot} source={source} />
+          {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
+            {data.offline ? 'Sin servidor local. ' : ''}
+            <button type="button" className="link" onClick={() => {
+              setView('products');
+              document.getElementById('tab-products')?.focus();
+            }}>Ver productos y comparar ofertas</button>
+          </p>}
           <nav className="tabs" role="tablist" aria-label="Análisis del carrito">
             {(['plans', 'products', 'settings'] as const).map(v => (
               <button key={v} id={'tab-' + v} role="tab" aria-selected={view === v} tabIndex={view === v ? 0 : -1}
@@ -322,8 +331,8 @@ function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: strin
   const withShip = selected.filter(l => l.shippingCents !== undefined);
   const importCount = selected.filter(l => l.importDutyNotice).length;
   if (source !== 'aliexpress' && !withShip.length && !importCount && selected.length === lines.length) return null;
-  const paidShipSellers = new Set(withShip.filter(l => l.shippingCents! > 0).map(l => l.sellerId ?? l.lineId)).size;
-  const totalShip = withShip.length ? withShip.reduce((sum, l) => sum + l.shippingCents!, 0) : undefined;
+  const totalShip = withShip.length === 1 ? withShip[0]!.shippingCents :
+    withShip.length > 1 && withShip.every(l => l.shippingCents === 0) ? 0 : undefined;
   const itemsKnown = selected.length > 0 && selected.every(l => l.unitPriceCents !== undefined);
   const subtotal = itemsKnown ? selected.reduce((sum, l) => sum + l.unitPriceCents! * l.quantity, 0) : undefined;
   const partial = withShip.length < selected.length;
@@ -338,7 +347,8 @@ function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: strin
       </dl>
       {partial && <p className="fine">{selected.length === 1 ? 'Falta confirmar el envío de este producto.' :
         `Falta confirmar el envío de ${selected.length - withShip.length} de ${selected.length} productos.`}</p>}
-      {paidShipSellers > 1 && <p className="fine">{paidShipSellers} vendedores con portes separados.</p>}
+      {withShip.length > 1 && totalShip === undefined && <p className="fine">La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.</p>}
+      {source === 'aliexpress' && selected.length > 0 && <p className="fine">Los importes por artículo son orientativos. Confirma el total con envío y posibles recargos en AliExpress.</p>}
       {importCount > 0 && <p className="warn"><Icon name="alert" /><span>
         <b>Aviso de cargos de importación en {importCount} {importCount === 1 ? 'producto' : 'productos'}.</b> Comprueba el importe en la tienda o busca envío desde la UE.
       </span></p>}
@@ -413,7 +423,7 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
   );
 }
 
-function planToMarkdown(plan: PurchasePlan, snapshot: CartSnapshot, label?: string): string {
+function planToMarkdown(plan: PurchasePlan, label?: string): string {
   const lines: string[] = [
     `# TrimCart — Plan recomendado`,
     `- **Total:** ${money(plan.totalCents)} (${STATUS_LABELS[plan.status]})`,
@@ -425,9 +435,10 @@ function planToMarkdown(plan: PurchasePlan, snapshot: CartSnapshot, label?: stri
   for (const [store, selections] of byStore) {
     lines.push(`## ${storeName(store)}`);
     for (const s of selections) {
-      const orig = snapshot.lines.find(l => l.lineId === s.lineId);
       const price = s.offer.unitPriceCents !== undefined ? money(s.offer.unitPriceCents * s.quantity) : 'sin precio';
-      lines.push(`- ${s.quantity}× ${orig?.title ?? s.offer.title} — ${price} (${s.offer.url})`);
+      const link = productLink(s.offer.url);
+      const description = [s.offer.title, ...Object.values(s.offer.variant)].join(' · ');
+      lines.push(`- ${s.quantity}× ${description} — ${price}` + (link ? ' (' + link + ')' : ''));
     }
     lines.push('');
   }
@@ -445,7 +456,7 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
   for (const s of plan.selections) byStore.set(s.offer.marketplaceId, [...(byStore.get(s.offer.marketplaceId) ?? []), s]);
   const copyMd = async () => {
     try {
-      await navigator.clipboard.writeText(planToMarkdown(plan, snapshot, label));
+      await navigator.clipboard.writeText(planToMarkdown(plan, label));
       setCopied('done');
     } catch { setCopied('error'); }
   };
@@ -551,13 +562,13 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               </div>
               <span className="price">{money(line.unitPriceCents)}</span>
             </div>
-            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de cargos de importación · si buscas almacén UE, comprueba entrega en 3–7 días</p>}
+            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de importación. Comprueba el país de envío y los recargos en la tienda.</p>}
             {!line.selected ? <p className="reco keep">Producto sin seleccionar. Se excluye del cálculo.</p> :
               swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
             <p className="search-links">
-              <span>Buscar alternativa</span>
-              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress UE<Icon name="external" /></a>
+              <span>Buscar alternativa · Confirma el origen en cada ficha</span>
+              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress desde España<Icon name="external" /></a>
               <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress ES<Icon name="external" /></a>
               <a href={`https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1&LH_PrefLoc=3`} target="_blank" rel="noreferrer">eBay UE<Icon name="external" /></a>
               <a href={`https://www.amazon.es/s?k=${q}`} target="_blank" rel="noreferrer">Amazon ES<Icon name="external" /></a>
@@ -578,10 +589,17 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
 }
 
 function ApiBaseField({ settings, update }: { settings: Settings; update: (p: (s: Settings) => Settings) => void }) {
+  const [invalid, setInvalid] = useState(false);
   return (
     <label className="field">Dirección del servidor local
-      <input type="url" defaultValue={settings.apiBase} key={settings.apiBase}
-        onBlur={e => { const v = e.target.value.trim(); if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(v)) update(s => ({ ...s, apiBase: v })); else e.target.value = settings.apiBase; }} />
+      <input type="url" defaultValue={settings.apiBase} key={settings.apiBase} aria-invalid={invalid}
+        onChange={() => setInvalid(false)}
+        onBlur={e => {
+          const v = e.target.value.trim();
+          if (!isLocalApi(v)) { setInvalid(true); return; }
+          if (v !== settings.apiBase) update(s => ({ ...s, apiBase: v }));
+        }} />
+      {invalid && <small role="alert">Usa HTTP con localhost o 127.0.0.1 y un puerto válido. Sigue activo {settings.apiBase}.</small>}
     </label>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Offer } from '@cp/core';
 import { Icon } from './Icon';
 import { DEMO_LINES } from '../../../api/src/catalog';
+import { affiliateNotice, listingUrl, productLink, promotionLink } from '../../../api/src/winners';
 import { api, type CompareProductRequest, type CompareProductResponse, type ManualOffer } from './api';
 import { COVERAGE_LABELS, MATCH_LABELS, money, shippingLabel, storeName } from './format';
 import type { OfferCaptureResponse } from '../shared/messages';
@@ -13,7 +14,9 @@ function amount(form: FormData, key: string) {
   if (!value) return {};
   const [whole, fraction = ''] = value.split(/[.,]/);
   if (!/^\d+([.,]\d{1,2})?$/.test(value)) throw new Error('Introduce euros con dos decimales como máximo.');
-  return { [key]: Number(whole) * 100 + Number(fraction.padEnd(2, '0')) };
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents)) throw new Error('El importe es demasiado grande.');
+  return { [key]: cents };
 }
 function identity(form: FormData) {
   const pack = field(form, 'pack');
@@ -45,7 +48,7 @@ function Fields() {
 
 export function Manual({ offers, change }: { offers: ManualOffer[]; change: (next: ManualOffer[]) => void }) {
   const [error, setError] = useState('');
-  const [captured, setCaptured] = useState(false);
+  const [captured, setCaptured] = useState('');
   const [capturing, setCapturing] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const canCapture = typeof chrome !== 'undefined' && !!chrome.runtime?.id;
@@ -57,7 +60,7 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
   const centsToInput = (cents: number | undefined) => cents === undefined ? undefined : (cents / 100).toFixed(2).replace('.', ',');
 
   const captureTabOffer = async () => {
-    setCapturing(true); setError(''); setCaptured(false);
+    setCapturing(true); setError(''); setCaptured('');
     try {
       const res = await chrome.runtime.sendMessage<{ type: 'capture-offer' }, OfferCaptureResponse>({ type: 'capture-offer' });
       if (!res?.ok) {
@@ -69,7 +72,9 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
       const o = res.offer;
       // Una segunda captura puede omitir precios o atributos de la primera.
       formRef.current?.reset();
-      setCaptured(true);
+      setCaptured((o.unitPriceCents === undefined ? 'Ficha sin precio único en euros. ' : 'Ficha leída. ') +
+        (o.shippingCents === undefined ? '' : 'Envío anunciado ' + shippingLabel(o.shippingCents) + '. ') +
+        'Revisa la variante y confirma los portes antes de guardar.');
       const known = ['amazon-es', 'pccomponentes', 'aliexpress', 'ebay-es'];
       setField('store', known.includes(o.marketplaceId) ? o.marketplaceId : '');
       setField('url', o.url);
@@ -79,7 +84,6 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
       setField('gtin', o.gtin);
       setField('condition', o.condition);
       setField('unitPriceCents', centsToInput(o.unitPriceCents));
-      setField('shippingCents', centsToInput(o.shippingCents));
     } catch {
       setError('No se pudo leer la pestaña actual.');
     } finally {
@@ -94,18 +98,18 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
     {canCapture && <button className="secondary" type="button" disabled={capturing} onClick={() => void captureTabOffer()}>
       {capturing ? 'Leyendo ficha…' : 'Capturar oferta de esta pestaña'}
     </button>}
-    {captured && !error && <p role="status">Ficha leída. Revisa los datos antes de guardar.</p>}
+    {captured && !error && <p role="status">{captured}</p>}
     {error && <p role="alert">{error}</p>}
     <form className="entry" ref={formRef} onSubmit={event => {
       event.preventDefault();
       const f = new FormData(event.currentTarget);
       try {
         const url = new URL(field(f,'url'));
-        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Usa una URL pública HTTPS.');
+        if (!listingUrl(url.href)) throw new Error('Pega el enlace HTTPS de una ficha de producto.');
         const shipFrom = field(f,'origin');
         change([...offers, { ...identity(f), marketplaceId: field(f,'store') || url.hostname, title: field(f,'title'),
           url: url.origin + url.pathname, ...(shipFrom ? { shipFrom } : {}), conditions: f.has('prime') ? ['amazon-prime'] : [] }]);
-        event.currentTarget.reset(); setError(''); setCaptured(false);
+        event.currentTarget.reset(); setError(''); setCaptured('');
       } catch (e) { setError((e as Error).message); }
       event.currentTarget.closest('details')?.scrollIntoView({ block: 'start' });
     }}>
@@ -122,13 +126,27 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
   </details>;
 }
 
-export function OfferGroups({ offers }: { offers: Offer[] }) {
+type PanelOffer = Offer & { source?: string; shippingCents?: number; affiliate?: boolean; directUrl?: string };
+
+function OfferLinks({ offer }: { offer: PanelOffer }) {
+  const promo = offer.affiliate && offer.marketplaceId === 'aliexpress' && promotionLink(offer.url, offer.productId);
+  const direct = productLink(offer.directUrl ?? offer.url);
+  return <>
+    {promo && <>
+      <small>{affiliateNotice}</small>
+      <a href={promo} target="_blank" rel="noreferrer sponsored">Abrir oferta de afiliado<Icon name="external" /></a>
+    </>}
+    {direct && <a href={direct} target="_blank" rel="noreferrer">{promo ? 'Abrir sin afiliación' : 'Abrir oferta'}<Icon name="external" /></a>}
+  </>;
+}
+
+export function OfferGroups({ offers }: { offers: PanelOffer[] }) {
   return <>{[false, true].map(ebay => {
     const group = offers.filter(o => (o.marketplaceId === 'ebay-es') === ebay);
     if (!group.length) return null;
     return <section key={String(ebay)} className={ebay ? 'ebay' : 'alternatives'}>
       <h2>{ebay ? 'eBay.es' : 'Ofertas evaluadas'}</h2>
-      {group.map((o: Offer & { source?: string; shippingCents?: number },i) => <article key={i} className="candidate">
+      {group.map((o,i) => <article key={i} className="candidate">
         <small>{[storeName(o.marketplaceId), o.source].filter(Boolean).join(' · ')}</small>
         <div className="line-head"><strong>{o.title}</strong><b>{money(o.unitPriceCents)}</b></div>
         <span className={'match ' + o.match}>{MATCH_LABELS[o.match]}</span>
@@ -136,7 +154,7 @@ export function OfferGroups({ offers }: { offers: Offer[] }) {
         {o.conditions?.includes('amazon-prime') && <span>Precio condicionado a Prime</span>}
         {o.source === 'MANUAL' && <span>Envío {shippingLabel(o.shippingCents)}</span>}
         {(o.source?.startsWith('eBay API') || o.source?.startsWith('AliExpress API')) && <span>Total pendiente de confirmar</span>}
-        {o.source !== 'SINTÉTICO' && <a href={o.url} target="_blank" rel="noreferrer">Abrir oferta<Icon name="external" /></a>}
+        {o.source !== 'SINTÉTICO' && <OfferLinks offer={o} />}
       </article>)}
     </section>;
   })}</>;
@@ -172,6 +190,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
     finally { if (id === version.current) setBusy(false); }
   }
   const win = data?.cheapest;
+  const winnerUrl = win && !win.offer.url.startsWith('https://example.invalid/') && listingUrl(win.offer.url);
   return <section className="product">
     <h1>Compara un producto</h1>
     <div className="demo-note" role="note">{data && <>Origen de ofertas: <b>{data.label}</b></>}
@@ -199,8 +218,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
       <h2>Mejor opción evaluada</h2>
       {win ? <><div className="line-head"><b>{storeName(win.offer.marketplaceId)}</b><strong>{money(win.totalCents)}</strong></div>
         <span>{win.offer.title} · envío {shippingLabel(data.result.plans[0]?.quotes[0]?.shippingCents)}</span>
-        {!win.offer.url.startsWith('https://example.invalid/') && win.offer.url !== 'https://www.aliexpress.com/' &&
-          <a target="_blank" rel="noreferrer" href={win.offer.url}>Abrir opción<Icon name="external" /></a>}</> :
+        {winnerUrl && <a target="_blank" rel="noreferrer" href={winnerUrl}>Abrir opción<Icon name="external" /></a>}</> :
         <b>Sin opción confirmada. Revisa la referencia, el pack y los costes.</b>}
       <small>{data.label} · {win?.status === 'estimated' ? 'Total estimado' : win ? 'Visto en checkout' : 'Costes o equivalencia pendientes'}</small>
     </div>}

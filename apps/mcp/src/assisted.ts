@@ -57,10 +57,10 @@ export function compare(args: z.infer<typeof inputSchema>): Output {
 }
 
 export const CART_OPTIMIZATION_RULES = [
-  '1. Agrupa la misma familia HS en el mismo vendedor: en pruebas reales en AliExpress España (14/12/2026), 2 productos distintos de la misma familia electrónica en el mismo vendedor pagaron 1 sola tasa (~6,05 €), mientras que el mismo producto en 2 vendedores distintos pagó 2 tasas (12,09 €) incluso con envío combinado.',
-  '2. Consolida cantidades y variantes en el mismo anuncio: 2 unidades del mismo anuncio pagan 1 sola tasa (6,04 € frente a 12,09 € en dos anuncios separados).',
-  '3. Prioriza envío real desde Europa (euOnly=true, almacén UE, eBay UE, Amazon.es, PcComponentes): evita por completo los ~6,05 €/categoría de importación. Verifica entrega en 3–7 días para descartar falsos almacenes UE.',
-  '4. Comprueba siempre el total final (precio + envío + importación) en checkout A/B/A sin pulsar pagar: nunca cambies a un vendedor o tienda UE si la subida de precio o portes supera el ahorro en tasas.',
+  '1. Compara artículos equivalentes del mismo vendedor. En pruebas de AliExpress España del 14/12/2026 se observaron recargos de unos 6,05 €. Se desconocen los grupos aduaneros. No deduzcas códigos HS ni tasas por vendedor.',
+  '2. Prueba a consolidar unidades del mismo anuncio sin cambiar variante ni pack. En un ensayo, dos unidades tuvieron 6,04 € de recargo frente a 12,09 € en dos anuncios. El resultado depende de la cesta.',
+  '3. Usa euOnly=true para filtrar alternativas con origen UE declarado. Una entrega en 3–7 días o una tienda europea no acreditan el almacén ni la ausencia de cargos.',
+  '4. Compara el total final en A/B/A sin pedir ni pagar. Mantén cantidades, destino y promociones. No sumes dos veces los portes, el IVA o los recargos incluidos. Si cambia A, repite la medición.',
 ] as const;
 
 export function registerAssisted(server: McpServer) {
@@ -83,7 +83,7 @@ export function registerAssisted(server: McpServer) {
   });
   server.registerResource('cost_reduction_rules', 'alicart://cost_reduction_rules', {
     title: 'Reglas de reducción de costes en carritos de AliExpress España',
-    description: 'Reglas empíricas para minimizar tasas de importación UE (~6,05 €/categoría) y portes en carritos grandes.',
+    description: 'Observaciones de cestas concretas y comparación asistida de importes. Nivel fiscal C.',
     mimeType: 'text/plain',
   }, () => ({ contents: [{ uri: 'alicart://cost_reduction_rules', text: CART_OPTIMIZATION_RULES.join('\n') }] }));
 
@@ -92,9 +92,10 @@ export function registerAssisted(server: McpServer) {
     argsSchema: { lista: label.describe('Productos deseados, variantes y cantidades, sin datos personales.') },
   }, ({ lista }) => ({ messages: [{ role: 'user', content: { type: 'text', text: [
     'Ayúdame a preparar una compra en AliExpress. Mi lista es ' + JSON.stringify(lista) + '.',
-    'Aplica siempre estas reglas verificadas para reducir costes y tasas UE (~6,05 € por categoría en España):',
+    'Compara costes en nivel fiscal C. Usa estas observaciones como ejemplos, sin prometer ahorro fiscal.',
     ...CART_OPTIMIZATION_RULES,
-    'Si existe una cesta en la extensión usa get_optimized_cart. Para una lista nueva usa analyze_cart y devuelve directamente optimizedCart.links, cantidades y ahorro. No inventes enlaces, precios ni categorías.',
+    'Si el usuario se refiere a la extensión, consulta get_optimized_cart y comprueba que la cesta reciente coincide con su lista. Para una lista nueva usa analyze_cart. Devuelve optimizedCart.links y cantidades. Indica el ahorro solo con totales comparables. No inventes enlaces, precios ni categorías.',
+    'Si muestras una oferta con affiliate=true, avisa antes del enlace de que TrimCart puede recibir una comisión sin coste extra para el usuario y ofrece directUrl sin afiliación.',
     'No abras el flujo de revisión manual salvo petición expresa. No presentes candidatos de catálogo como ganadores.',
     'Si hay un CAPTCHA, usa assist_aliexpress con blocked=true y espera a que yo confirme que puedo continuar en mi navegador.',
     'Usa compare_product para contrastar ofertas aportadas y optimize_with_custom_offers para la cesta si hay costes completos.',

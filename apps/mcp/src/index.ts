@@ -1,21 +1,25 @@
 #!/usr/bin/env node
-import { AliCatalog } from '../../api/src/aliexpress';
+import { AliCatalog, loadAliEnv } from '../../api/src/aliexpress';
 import { registerExtension, directLinks } from './extension';
-import { winningCart, productLink } from '../../api/src/winners';
+import { winningCart, productLink, affiliateNotice } from '../../api/src/winners';
 import { registerReview } from './review';
 import { registerAssisted } from './assisted';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { DUTY_RULES, type OptimizationResult } from '@cp/core';
+import { DUTY_RULES, type Offer, type OptimizationResult } from '@cp/core';
 import { analyze, compareProduct, marketplaces, HttpError } from '../../api/src/comparison';
 import { demoSnapshot } from '../../api/src/catalog';
 import { EbayProvider, loadEbayEnv } from '../../api/src/ebay';
 
-loadEbayEnv(process.env, new URL('../../api/.env', import.meta.url));
+if (process.env.TRIMCART_SKIP_LOCAL_ENV !== '1') {
+  const config = new URL('../../api/.env', import.meta.url);
+  loadEbayEnv(process.env, config);
+  loadAliEnv(process.env, config);
+}
 const ebay = new EbayProvider();
 const ali = new AliCatalog();
-const server = new McpServer({ name: 'alicart', version: '0.1.0' });
+const server = new McpServer({ name: 'alicart', title: 'TrimCart', version: '0.1.0' });
 const annotations = { readOnlyHint: true, destructiveHint: false };
 const text = z.string().trim().min(1).max(500);
 const cents = z.int().min(0).max(1_000_000_000);
@@ -48,12 +52,14 @@ const common = (args: z.infer<typeof preferences>) => ({
     minSavingsCents: args.minSavingsCents, exactMatchesOnly: !args.allowCompatible },
 });
 const money = (n?: number) => n === undefined ? 'pendiente' : (n / 100).toFixed(2) + ' €';
-function summary({ label, result }: { label: string; result: OptimizationResult }) {
-  const best = result.plans[0]!;
+function summary({ label, result }: { label: string; result: OptimizationResult }, offers: Offer[]) {
+  const best = result.plans[0];
+  if (!best?.selections.length) return label + ' · Sin productos seleccionados. Selecciona al menos una línea.';
   const original = result.original.totalCents;
   const savings = original === undefined || best.totalCents === undefined ? undefined : original - best.totalCents;
   return [
     '### ' + label + ' · Nivel fiscal C',
+    ...(offers.some(o => 'affiliate' in o && o.affiliate) ? ['Enlaces de afiliado marcados con affiliate=true. ' + affiliateNotice + ' Usa directUrl para abrir sin afiliación.'] : []),
     'Actual ' + money(original) + ' → **Mejor plan evaluado ' + money(best.totalCents) + '** · Ahorro ' + money(savings),
     ...best.selections.map(s => '- ' + s.offer.marketplaceId + ' · ' + s.quantity + ' × ' + s.offer.title),
     'Cobertura ' + Object.entries(best.coverage).map(([id, status]) => id + ' (' + status + ')').join(', '),
@@ -84,7 +90,7 @@ for (const manualOnly of [false, true]) {
     const data = await analyze({ ...options, demo: !manualOnly && options.demo, manualOnly, customOffers: args.customOffers,
       snapshot: { lines, capturedAt: options.asOf } }, ebay, ali);
     const optimizedCart = winningCart(data);
-    return reply({ ...data, optimizedCart }, directLinks(optimizedCart) + '\n\n' + summary(data));
+    return reply({ ...data, optimizedCart }, directLinks(optimizedCart) + '\n\n' + summary(data, Object.values(data.offersByLine).flat()));
   }));
 }
 server.registerTool('compare_product', {
@@ -95,7 +101,7 @@ server.registerTool('compare_product', {
   const data = await compareProduct({ ...common(args), product: args.product, customOffers: args.customOffers }, ebay, ali);
   const win = data.cheapest;
   const link = win && productLink(win.offer.url);
-  return reply(data, (win ? '**' + win.offer.marketplaceId + ' · ' + money(win.totalCents) + '** ' + (link ?? 'Sin ficha directa') : 'Sin opción equivalente con coste completo.') + '\n\n' + summary(data));
+  return reply(data, (win ? '**' + win.offer.marketplaceId + ' · ' + money(win.totalCents) + '** ' + (link ?? 'Sin ficha directa') : 'Sin opción equivalente con coste completo.') + '\n\n' + summary(data, data.offers));
 }));
 server.registerTool('get_status', { description: 'Proveedores configurados y reglas cargadas, sin consultar tiendas.',
   annotations, inputSchema: {}, outputSchema: { aliCatalogConfigured: z.boolean(), fiscalLevel: z.literal('C'), rules: z.array(z.unknown()), marketplaces: z.array(z.unknown()) },
@@ -103,7 +109,7 @@ server.registerTool('get_status', { description: 'Proveedores configurados y reg
 server.registerResource('demo_cart', 'alicart://demo_cart', { mimeType: 'application/json', description: 'SINTÉTICO · argumentos de analyze_cart' },
   uri => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify({ demo: true, lines: demoSnapshot().lines }) }] }));
 const extensionPort = process.argv.includes('--extension') ? Number(process.env.ALICART_PORT ?? 8787) : undefined;
-await registerExtension(server, ebay, extensionPort);
+await registerExtension(server, ebay, extensionPort, ali);
 registerAssisted(server);
 registerReview(server);
 await server.connect(new StdioServerTransport());

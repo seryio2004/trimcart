@@ -148,3 +148,17 @@ describe('eBay Browse (SINTÉTICO / fetch inyectado)', () => {
     } finally { rmSync(dir, { recursive: true }); }
   });
 });
+
+it('SINTÉTICO · eBay descarta dominios engañosos, rutas de pago y consultas con URL o correo', async () => {
+  for (const itemWebUrl of ['https://ebay.es.invalid/itm/123', 'https://www.ebay.es/checkout', 'https://www.ebay.es:1234/itm/123']) {
+    expect(mapEbayItem({ ...item, itemWebUrl }, line, '')).toBeUndefined();
+  }
+  const fetch = mockFetch();
+  const ebay = new EbayProvider({ env, fetch });
+  for (const mpn of ['nombre@example.invalid', 'https://example.invalid/']) {
+    expect((await ebay.search({ ...line, mpn })).status).toBe('not-queried');
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await ebay.search(line, ebay.budget(0))).status).toBe('error');
+  expect((await ebay.search(line)).status).toBe('ok');
+});

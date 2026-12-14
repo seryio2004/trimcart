@@ -21,13 +21,16 @@ export type OfferCaptureResult =
   | { kind: 'unsupported' };
 
 export function captureProductOffer(): OfferCaptureResult {
-  if (location.protocol !== 'https:') return { kind: 'unsupported' };
+  if (location.protocol !== 'https:' || location.port || location.pathname === '/' ||
+      /\/(checkout|confirm|order|orders|pay|payment|cart|shoppingcart|carrito|login|search|sch|s|w|buscar)(\/|\.|$)/i.test(location.pathname))
+    return { kind: 'unsupported' };
   const host = location.hostname.toLowerCase();
   const marketplaceId = host === 'aliexpress.com' || host.endsWith('.aliexpress.com') ? 'aliexpress'
     : host === 'amazon.es' || host.endsWith('.amazon.es') ? 'amazon-es'
     : host === 'ebay.es' || host.endsWith('.ebay.es') ? 'ebay-es'
     : host === 'pccomponentes.com' || host.endsWith('.pccomponentes.com') ? 'pccomponentes'
-    : host;
+    : undefined;
+  if (!marketplaceId) return { kind: 'unsupported' };
 
   const clean = (v: unknown, max = 300) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
   const parseEurAmount = (val: unknown, currency: unknown): number | undefined => {
@@ -58,14 +61,15 @@ export function captureProductOffer(): OfferCaptureResult {
   let shippingCents: number | undefined;
   let condition: CapturedOffer['condition'];
 
-  const inspectProduct = (node: unknown) => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { node.forEach(inspectProduct); return; }
+  let products = 0;
+  const inspectProduct = (node: unknown, depth = 0) => {
+    if (depth > 8 || !node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(child => inspectProduct(child, depth + 1)); return; }
     const obj = node as Record<string, unknown>;
-    if (Array.isArray(obj['@graph'])) inspectProduct(obj['@graph']);
+    if (Array.isArray(obj['@graph'])) inspectProduct(obj['@graph'], depth + 1);
     const t = obj['@type'];
     const isProduct = t === 'Product' || (Array.isArray(t) && t.includes('Product'));
-    if (!isProduct) return;
+    if (!isProduct || ++products > 1) return;
     if (!title) title = clean(obj.name, 300);
     if (!brand) {
       const b = obj.brand;
@@ -78,17 +82,18 @@ export function captureProductOffer(): OfferCaptureResult {
         if (/^\d{8,14}$/.test(g)) { gtin = g; break; }
       }
     }
-    const rawOffers = Array.isArray(obj.offers) ? obj.offers[0] : obj.offers;
+    // Los precios mínimos de un grupo no identifican una variante concreta.
+    const rawOffers = Array.isArray(obj.offers) ? (obj.offers.length === 1 ? obj.offers[0] : undefined) : obj.offers;
     if (rawOffers && typeof rawOffers === 'object') {
       const o = rawOffers as Record<string, unknown>;
-      if (unitPriceCents === undefined) {
-        unitPriceCents = parseEurAmount(o.price ?? o.lowPrice, o.priceCurrency);
-      }
+      if (o['@type'] === 'AggregateOffer' || /(?:OutOfStock|SoldOut|Discontinued)$/i.test(String(o.availability))) return;
+      unitPriceCents = parseEurAmount(o.price, o.priceCurrency);
       if (!condition) condition = parseCondition(o.itemCondition);
-      const sd = Array.isArray(o.shippingDetails) ? o.shippingDetails[0] : o.shippingDetails;
+      const sd = Array.isArray(o.shippingDetails) ? (o.shippingDetails.length === 1 ? o.shippingDetails[0] : undefined) : o.shippingDetails;
       if (shippingCents === undefined && sd && typeof sd === 'object') {
         const rate = (sd as Record<string, unknown>).shippingRate as Record<string, unknown> | undefined;
-        if (rate) shippingCents = parseEurAmount(rate.value, rate.currency);
+        const destination = (sd as Record<string, unknown>).shippingDestination as Record<string, unknown> | undefined;
+        if (rate && (!destination || destination.addressCountry === 'ES')) shippingCents = parseEurAmount(rate.value, rate.currency);
       }
     }
   };
@@ -98,12 +103,14 @@ export function captureProductOffer(): OfferCaptureResult {
   });
 
   const meta = (sel: string) => clean(document.querySelector(sel)?.getAttribute('content'), 300);
+  if (products > 1) return { kind: 'unsupported' };
   if (!title) title = meta('meta[property="og:title"]') || clean(document.querySelector('h1')?.textContent, 300) || clean(document.title, 300);
-  if (unitPriceCents === undefined) {
-    unitPriceCents = parseEurAmount(
-      meta('meta[property="product:price:amount"]') || meta('meta[property="og:price:amount"]'),
-      meta('meta[property="product:price:currency"]') || meta('meta[property="og:price:currency"]'),
-    );
+  if (!products) {
+    const price = meta('meta[property="product:price:amount"]');
+    const ogPrice = meta('meta[property="og:price:amount"]');
+    if (!price && !ogPrice && meta('meta[property="og:type"]') !== 'product') return { kind: 'unsupported' };
+    unitPriceCents = price ? parseEurAmount(price, meta('meta[property="product:price:currency"]'))
+      : parseEurAmount(ogPrice, meta('meta[property="og:price:currency"]'));
   }
   if (!title) return { kind: 'unsupported' };
 

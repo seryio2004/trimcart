@@ -15,7 +15,6 @@ const MAX_BODY = 256 * 1024;
 const PUBLIC_DIR = fileURLToPath(new URL('../../api/public/', import.meta.url));
 let defaultEbay: EbayProvider | undefined;
 const ebayProvider = () => defaultEbay ??= new EbayProvider();
-const ali = new AliCatalog();
 export const analyze = (body: unknown, ebay = ebayProvider(), catalog?: AliCatalog) => runCart(body, ebay, catalog);
 export const compareProduct = (body: unknown, ebay = ebayProvider()) => runProduct(body, ebay);
 export const marketplaces = (ebay = ebayProvider()) => stores(ebay);
@@ -45,7 +44,9 @@ function send(res: ServerResponse, status: number, body: unknown, type = 'applic
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-export async function handle(req: IncomingMessage, res: ServerResponse, ebay = ebayProvider(), begin?: () => (cart: ReturnType<typeof winningCart>) => void): Promise<void> {
+export async function handle(req: IncomingMessage, res: ServerResponse, ebay = ebayProvider(), begin?: () => (cart: ReturnType<typeof winningCart>) => void, ali?: AliCatalog): Promise<void> {
+  if (req.headers.host && !/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host))
+    return send(res, 403, { error: 'Servidor local únicamente' });
   const origin = allowedOrigin(req.headers.origin);
   if (req.headers.origin && !origin) return send(res, 403, { error: 'Origen no permitido' });
   if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
@@ -54,7 +55,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, ebay = e
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     res.writeHead(204); res.end(); return;
   }
-  const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+  const path = (req.url ?? '/').split('?')[0];
   try {
     if (req.method === 'GET' && path === '/health') return send(res, 200, { ok: true, mode: SYNTHETIC, version: 1 });
     if (req.method === 'GET' && path === '/api/marketplaces') return send(res, 200, { label: SYNTHETIC, marketplaces: marketplaces(ebay) });

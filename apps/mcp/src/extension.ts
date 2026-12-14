@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { handle } from '../../api/src/app';
+import type { AliCatalog } from '../../api/src/aliexpress';
 import type { EbayProvider } from '../../api/src/ebay';
 import { winningCart } from '../../api/src/winners';
 
@@ -20,7 +21,7 @@ export function directLinks(cart: Winners) {
   ].filter(Boolean).join('\n\n');
 }
 
-export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port?: number) {
+export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port?: number, ali?: AliCatalog) {
   let latest: Winners | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let state = 'disabled';
@@ -37,8 +38,10 @@ export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port
       timer.unref();
     };
   }
-  if (port !== undefined) {
-    const http = createServer((req, res) => void handle(req, res, ebay, begin));
+  if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) {
+    state = 'unavailable';
+  } else if (port !== undefined) {
+    const http = createServer((req, res) => void handle(req, res, ebay, begin, ali));
     await new Promise<void>(resolve => {
       http.once('error', () => { state = 'unavailable'; resolve(); });
       http.listen(port, '127.0.0.1', () => {

@@ -55,3 +55,43 @@ it('SINTÉTICO · pasarela oficial open-platform usa api-sg.aliexpress.com/sync 
   expect(params.get('ship_to_country')).toBe('ES');
   expect(params.get('target_currency')).toBe('EUR');
 });
+it('SINTÉTICO · con ALIEXPRESS_AFFILIATE_LINKS=enabled usa promotion_link oficial de AliExpress y tracking_id', async () => {
+  const promoItem = { ...item, promotion_link: 'https://s.click.aliexpress.com/e/_SINTETICO123' };
+  const request = vi.fn<typeof fetch>(async () => Response.json({
+    aliexpress_affiliate_product_query_response: { resp_result: { resp_code: 200, result: { products: { product: [promoItem] } } } },
+  }));
+  const provider = new AliCatalog({
+    ALIEXPRESS_GATEWAY: 'open-platform',
+    ALIEXPRESS_APP_KEY: 'SINTETICO-app',
+    ALIEXPRESS_APP_SECRET: 'SINTETICO-secret',
+    ALIEXPRESS_TRACKING_ID: 'trimcart',
+    ALIEXPRESS_AFFILIATE_LINKS: 'enabled',
+  }, request);
+  const res = await provider.search(snapshot.lines[0]!, { remaining: 1 });
+  const params = request.mock.calls[0]![1]!.body as URLSearchParams;
+  expect(params.get('tracking_id')).toBe('trimcart');
+  expect(res.offers[0]!.url).toBe('https://s.click.aliexpress.com/e/_SINTETICO123');
+});
+
+it('SINTÉTICO · conserva la ficha limpia y marca solo la promoción autorizada', async () => {
+  const valid = 'https://s.click.aliexpress.com/e/_SINTETICO123';
+  const directUrl = 'https://www.aliexpress.com/item/123.html';
+  for (const [enabled, promo] of [
+    [false, valid], [true, valid], [true, 'https://s.click.aliexpress.com.invalid/e/_SINTETICO'],
+    [true, 'https://www.aliexpress.com/checkout'], [true, 'https://www.aliexpress.com/item/999.html?tag=test'],
+    [true, 'https://user@s.click.aliexpress.com/e/_SINTETICO'],
+  ] as const) {
+    const provider = new AliCatalog({ ...env, ALIEXPRESS_TRACKING_ID: 'SINTETICO', ALIEXPRESS_AFFILIATE_LINKS: enabled ? 'enabled' : '' },
+      async () => Response.json({ aliexpress_affiliate_product_query_response: { resp_result: {
+        resp_code: 200, result: { products: { product: [{ ...item, promotion_link: promo }] } },
+      } } }));
+    const data = await analyze({ snapshot, demo: false }, undefined, provider);
+    const candidate = data.offersByLine.l1![0]!;
+    if (enabled && promo === valid) expect(candidate).toMatchObject({ url: valid, affiliate: true, directUrl });
+    else {
+      expect(candidate.url).toBe(directUrl);
+      expect(candidate).not.toHaveProperty('affiliate');
+    }
+    expect(winningCart(data).links).toEqual([]);
+  }
+});

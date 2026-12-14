@@ -33,7 +33,7 @@ export interface AliExpressSelectors {
 
 export type CaptureResult =
   | { kind: 'ok'; market: string; lines: RawLine[] }
-  | { kind: 'empty' }
+  | { kind: 'empty' | 'incomplete' | 'too-large' }
   | { kind: 'not-a-cart' };
 
 export interface RawLine {
@@ -99,19 +99,20 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const cleanUrl = (rawHref: string | null) => {
     try {
-      const u = new URL(rawHref || location.href, location.href);
-      if (u.protocol === 'https:' || u.protocol === 'http:') return `${u.origin}${u.pathname}`;
-    } catch { /* fallback */ }
-    return `${location.origin}${location.pathname}`;
+      const u = new URL(rawHref || '', location.href);
+      if (u.protocol === 'https:' && !u.port && !u.username && !u.password &&
+          /(^|\.)aliexpress\.com$/.test(u.hostname) && /^\/item\/\d+(\.html)?$/.test(u.pathname))
+        return u.origin + u.pathname;
+    } catch { /* No conservar enlaces externos ni parámetros. */ }
+    return location.origin + location.pathname;
   };
   const parseEurCents = (raw: string): number | undefined => {
-    if (!raw) return undefined;
-    // Nunca interpretar USD/GBP/otras divisas como euros; ante duda, precio ausente.
-    if (/[$£¥]|\b(?:USD|GBP|CNY|JPY)\b/i.test(raw)) return undefined;
-    if (!/€|\bEUR\b/i.test(raw)) return undefined;
-    const match = raw.replace(/\u00a0/g, ' ').match(/\d[\d.,]*/);
+    // Solo un importe explícito. No extraer umbrales, plazos, rangos ni descuentos.
+    const match = /^(?:(?:€|EUR)\s*(\d[\d., ]*)|(\d[\d., ]*)\s*(?:€|EUR))$/i.exec(raw);
     if (!match) return undefined;
-    const token = match[0];
+    const value = (match[1] ?? match[2]!).trim();
+    if (value.includes(' ') && !/^\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?$/.test(value)) return undefined;
+    const token = value.replaceAll(' ', '');
     let eurosStr: string;
     let centsStr: string;
     let m = token.match(/^(\d{1,3}(?:\.\d{3})*|\d+),(\d{1,2})$/);
@@ -132,7 +133,10 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
   };
 
   const lines: RawLine[] = [];
-  list.querySelectorAll(s.line).forEach((el, index) => {
+  const rows = list.querySelectorAll(s.line);
+  if (rows.length > 50) return { kind: 'too-large' };
+  if (!rows.length) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'incomplete' };
+  for (const [index, el] of Array.from(rows).entries()) {
     const titleEl = el.querySelector(s.titleLink);
     const title = text(titleEl).slice(0, 300) || 'Producto sin título';
     const url = cleanUrl(titleEl?.getAttribute('href') ?? null);
@@ -147,9 +151,9 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     const variant: Record<string, string> = skuText ? { sku: skuText } : {};
 
     const qtyEl = el.querySelector(s.quantity) as HTMLInputElement | null;
-    const qtyRaw = (qtyEl?.value || qtyEl?.getAttribute('value') || '1').trim();
-    const qtyNum = Number(qtyRaw);
-    const quantity = Number.isSafeInteger(qtyNum) && qtyNum > 0 ? qtyNum : 1;
+    const qtyRaw = (qtyEl?.value ?? qtyEl?.getAttribute('value') ?? '').trim();
+    if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) return { kind: 'incomplete' };
+    const quantity = Number(qtyRaw);
 
     const cbEl = el.querySelector(s.checkbox) as HTMLInputElement | null;
     const selected = cbEl ? Boolean(cbEl.checked) : Boolean(el.querySelector(s.checkboxChecked));
@@ -165,14 +169,12 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     };
     const priceCents = parseEurCents(text(el.querySelector(s.price)));
     if (priceCents !== undefined) line.unitPriceCents = priceCents;
-    const shipText = text(el.querySelector(s.shipping));
-    if (shipText) {
-      if (/\b(?:env[ií]o\s+gratis|free\s+shipping)\b/i.test(shipText) && !/\ba\s+partir\s+de\b/i.test(shipText)) {
-        line.shippingCents = 0;
-      } else {
-        const shipCents = parseEurCents(shipText);
-        if (shipCents !== undefined) line.shippingCents = shipCents;
-      }
+    const shipText = text(el.querySelector(s.shipping))
+      .replace(/^(?:gastos de env[ií]o|env[ií]o|shipping)(?:\s*:\s*|\s+)/i, '');
+    if (/^(?:gratis|gratuito|free|free shipping)$/i.test(shipText)) line.shippingCents = 0;
+    else {
+      const shipCents = parseEurCents(shipText);
+      if (shipCents !== undefined) line.shippingCents = shipCents;
     }
     const taxText = text(el.querySelector(s.tax));
     if (taxText && /(?:cargos?\s+de\s+importaci[oó]n|aranceles|import\s+(?:charges?|dut(?:y|ies)))/i.test(taxText)) {
@@ -180,9 +182,7 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     }
     if (sellerId) line.sellerId = sellerId;
     lines.push(line);
-  });
-
-  if (!lines.length) return { kind: 'empty' };
+  }
   return { kind: 'ok', market: 'ES-peninsula', lines };
 }
 

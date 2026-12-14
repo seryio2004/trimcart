@@ -1,5 +1,6 @@
 import { analyze, compareProduct } from '../../../api/src/comparison';
 import { demoSnapshot } from '../../../api/src/catalog';
+import type { CapturedCartLine } from '../shared/messages';
 import type { CartLine, CartSnapshot, MarketplaceId, Offer, OptimizationResult, ProviderStatus, UserConstraints } from '@cp/core';
 
 export interface MarketplaceInfo { id: MarketplaceId; name: string; mode: 'manual' | 'assisted' | 'api' | 'synthetic' | 'ebay-api'; status: ProviderStatus; note: string }
@@ -70,8 +71,12 @@ async function call<T>(base: string, path: string, init?: RequestInit): Promise<
   } catch {
     throw new ApiError('No se puede conectar con el servidor local.', true);
   }
-  const body = await res.json().catch(() => ({})) as { error?: string };
-  if (!res.ok) throw new ApiError(body.error ?? `Error ${res.status}`);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(typeof body?.error === 'string' ? body.error : `Error ${res.status}`, res.status >= 500);
+  const compatible = path === '/health' || path === '/api/clear-optimized-cart' ? body?.ok === true :
+    body?.result?.original?.coverage && Array.isArray(body.result.plans) && Array.isArray(body.result.evaluatedPlans) &&
+    (path === '/api/analyze' ? body.snapshot && body.offersByLine && Array.isArray(body.marketplaces) : Array.isArray(body.offers));
+  if (!compatible) throw new ApiError('El servidor local devolvió una respuesta incompatible.', true);
   return body as T;
 }
 
@@ -92,7 +97,10 @@ export const api = {
   health: (base: string) => call<{ ok: boolean; mode: string }>(base, '/health'),
   demoCart: async (_base: string) => demoSnapshot(),
   analyze(base: string, snapshot: CartSnapshot, constraints: Partial<UserConstraints>, customOffers: ManualOffer[] = [], demo = true) {
-    const body = { snapshot, constraints, customOffers, demo };
+    // Los portes leídos por línea pueden ser compartidos. Solo los del formulario
+    // manual acreditan que precio + envío cubren el total del pedido.
+    const lines = snapshot.lines.map(({ shippingCents: _observed, ...line }: CapturedCartLine) => line);
+    const body = { snapshot: { ...snapshot, lines }, constraints, customOffers, demo };
     return withFallback<AnalyzeResponse>(() => post(base, '/api/analyze', body), () => analyze(body));
   },
   compareProduct: (base: string, body: CompareProductRequest) =>

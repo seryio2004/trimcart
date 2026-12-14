@@ -7,7 +7,7 @@ export type Request = { type: 'capture-cart' } | { type: 'capture-offer' };
 
 export type CaptureResponse =
   | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress' }
-  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'assisted' | 'no-permission' | 'error'; detail?: string };
+  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string };
 
 export type OfferCaptureResponse =
   | { ok: true; offer: CapturedOffer }
@@ -39,6 +39,7 @@ export function toSnapshot(result: Extract<CaptureResult, { kind: 'ok' }>, now =
     for (const key of ['sellerId', 'brand', 'mpn', 'gtin'] as const) if (raw[key]) line[key] = raw[key];
     return line;
   });
-  const fingerprint = JSON.stringify(lines.map(l => [l.productId, l.sellerId ?? null, l.quantity, l.unitPriceCents ?? null, l.shippingCents ?? null, l.selected]));
+  const fingerprint = JSON.stringify([result.market, lines.map(l => [l.productId, l.sellerId, l.variant, l.quantity,
+    l.unitPriceCents, l.shippingCents, l.importDutyNotice, l.selected])]);
   return { fingerprint, lines, market: result.market, capturedAt: now };
 }
