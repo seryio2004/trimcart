@@ -8,6 +8,18 @@
   "optional_host_permissions": ["https://*.aliexpress.com/*", "https://www.amazon.es/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidepanel.html" },
-  "action": { "default_title": "Optimizar cesta" },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Optimizar cesta",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
 }

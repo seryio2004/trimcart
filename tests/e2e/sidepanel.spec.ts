@@ -1,6 +1,7 @@
 import { handle } from '../../apps/api/src/app';
 import { EbayProvider } from '../../apps/api/src/ebay';
 import { ALIEXPRESS_SELECTORS, captureAliExpressCart } from '../../apps/extension/src/adapters/cart-capture';
+import { captureProductOffer } from '../../apps/extension/src/adapters/offer-capture';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -255,4 +256,43 @@ test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora
     variant: { sku: 'Basic Sets 1' },
   });
   expect(result.lines[1]!.unitPriceCents).toBeUndefined();
+});
+
+test('SINTÉTICO · captureProductOffer extrae JSON-LD EUR y descarta USD', async ({ page }) => {
+  await page.route('https://www.pccomponentes.com/sensor-bme280*', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><html><head>
+      <script type="application/ld+json">${JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: 'Sensor BME280 I2C 3.3V',
+        brand: { '@type': 'Brand', name: 'Bosch' },
+        mpn: 'BME280',
+        gtin13: '4012345678901',
+        offers: {
+          '@type': 'Offer',
+          price: '3.80',
+          priceCurrency: 'EUR',
+          itemCondition: 'https://schema.org/NewCondition',
+          shippingDetails: { shippingRate: { value: '0', currency: 'EUR' } },
+        },
+      })}</script>
+    </head><body><h1>Sensor BME280</h1></body></html>`,
+  }));
+  await page.goto('https://www.pccomponentes.com/sensor-bme280?tracking=drop');
+  const res = await page.evaluate(captureProductOffer);
+  expect(res).toEqual({
+    kind: 'ok',
+    offer: {
+      marketplaceId: 'pccomponentes',
+      title: 'Sensor BME280 I2C 3.3V',
+      url: 'https://www.pccomponentes.com/sensor-bme280',
+      unitPriceCents: 380,
+      shippingCents: 0,
+      brand: 'Bosch',
+      mpn: 'BME280',
+      gtin: '4012345678901',
+      condition: 'new',
+    },
+  });
 });

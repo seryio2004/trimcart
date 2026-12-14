@@ -177,6 +177,7 @@ describe('adaptador de carrito', () => {
 describe('mensajería', () => {
   it('acepta solo la forma exacta del mensaje', () => {
     expect(isRequest({ type: 'capture-cart' })).toBe(true);
+    expect(isRequest({ type: 'capture-offer' })).toBe(true);
     expect(isRequest({ type: 'capture-cart', tabId: 3 })).toBe(false);
     expect(isRequest({ type: 'buy' })).toBe(false);
     expect(isRequest(null)).toBe(false);

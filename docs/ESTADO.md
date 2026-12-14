@@ -188,3 +188,15 @@ Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build 
 **2026-12-13 (gemini) — marca TrimCart, README renovado y publicación en GitHub (a petición del usuario).**
 - Renombrado visible a **TrimCart** en `README.md`, `apps/extension/public/manifest.json` y `apps/extension/src/sidepanel/App.tsx`.
 - Verificación completa verde (158 Vitest + 7 E2E Playwright + build + ZIP). Publicado en `git@github.com:seryio2004/trimcart.git` (`main`). README traducido a inglés para GitHub/AliExpress Portals.
+
+**2026-12-13 (gemini) — captura de oferta en 1 clic, auditoría de cesta, iconos TrimCart, licencia MIT y `aliexpress:check` (sin commit).**
+- **Captura de ficha en 1 clic (`apps/extension/src/adapters/offer-capture.ts`, `background/index.ts`, `shared/messages.ts`, `sidepanel/Product.tsx`):** nuevo mensaje validado `{ type: 'capture-offer' }` bajo `activeTab` que extrae metadatos públicos (`JSON-LD schema.org/Product`, OpenGraph y H1: tienda, URL limpia HTTPS, título, marca, MPN, GTIN, estado y precio/envío estrictamente en EUR) y rellena automáticamente el formulario de oferta manual para revisión y recálculo sin servidor.
+- **Auditoría instantánea del carrito (`apps/extension/src/sidepanel/App.tsx`, `styles.css`):** componente `CartAudit` que resume productos seleccionados, subtotal en EUR, envíos reales observados (y número de vendedores con portes separados) y recuento de artículos con aviso de «cargos de importación» (fuera de UE, manteniendo nivel fiscal C).
+- **Lanzamiento open-source y diagnóstico:** añadida licencia MIT en `LICENSE`, iconos PNG propios de TrimCart (`apps/extension/public/icons/icon-{16,48,128}.png`, declarados en `manifest.json` y permitidos en `apps/extension/package.mjs`) y comando `npm run aliexpress:check -w apps/api` (`apps/api/src/aliexpress-check.ts`).
+- **Verificación:** `npm run typecheck && npm run lint && npm test && npm run build && npm run package && npm run test:e2e` **VERDES** (**158 tests Vitest** + **8 E2E Playwright**; ZIP regenerado; `aliexpress:check` probado sin credenciales con 0 llamadas de red y código 1 esperado). Sin commit.
+
+**2026-12-14 (gemini + gpt-6.3-astra) — rediseño UI Side Panel (Astra 6.3) + landing `stageshow` + borrador de vídeo MP4 (sin commit).**
+- **Rediseño Side Panel (Astra 6.3):** nuevos `apps/extension/src/sidepanel/Icon.tsx`, `App.tsx`, `Product.tsx`, `styles.css` y `sidepanel.html` con jerarquía editorial-técnica esmeralda/pizarra para 360 px.
+- **Landing estática (`landing/`):** `index.html`, `styles.css`, `demos.css`, `demos.js` con tres animaciones interactivas estilo `stageshow` (Web Animations API `transform` + `opacity`, `IntersectionObserver`, `prefers-reduced-motion`). Verificada sin desbordamiento ni errores a 1280×800 y 390×844.
+- **Vídeo promocional (`video/`):** `storyboard.html`, `render.mjs` y primer borrador `video/trimcart-promo.mp4` (1280×720 H.264, 15,4 s, 827 KB) listo para pulir cuando haya datos reales de APIs.
+- **Verificación integral:** `npm run typecheck && npm test && npm run package && npm run test:e2e` **VERDES** (**158 Vitest + 8 E2E Playwright**; ZIP regenerado). Sin commit.

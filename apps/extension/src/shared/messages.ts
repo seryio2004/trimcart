@@ -1,15 +1,22 @@
 import type { CartLine, CartSnapshot } from '@cp/core';
 import type { CaptureResult, RawLine } from '../adapters/cart-capture';
+import type { CapturedOffer } from '../adapters/offer-capture';
 
 /** Mensajes Side Panel → service worker. Cualquier otra forma se rechaza. */
-export type Request = { type: 'capture-cart' };
+export type Request = { type: 'capture-cart' } | { type: 'capture-offer' };
 
 export type CaptureResponse =
   | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress' }
   | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'assisted' | 'no-permission' | 'error'; detail?: string };
 
+export type OfferCaptureResponse =
+  | { ok: true; offer: CapturedOffer }
+  | { ok: false; reason: 'no-tab' | 'no-permission' | 'unsupported' | 'error'; detail?: string };
+
 export function isRequest(value: unknown): value is Request {
-  return typeof value === 'object' && value !== null && (value as { type?: unknown }).type === 'capture-cart' && Object.keys(value).length === 1;
+  if (typeof value !== 'object' || value === null || Object.keys(value).length !== 1) return false;
+  const type = (value as { type?: unknown }).type;
+  return type === 'capture-cart' || type === 'capture-offer';
 }
 
 export interface CapturedCartLine extends CartLine {

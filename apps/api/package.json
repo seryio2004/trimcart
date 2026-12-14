@@ -11,7 +11,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit",
-    "ebay:check": "tsx src/ebay-check.ts"
+    "ebay:check": "tsx src/ebay-check.ts",
+    "aliexpress:check": "tsx src/aliexpress-check.ts"
   },
   "dependencies": {
     "@cp/core": "0.0.0"

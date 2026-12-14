@@ -3,6 +3,7 @@ import type { Cents, MarketplaceId, PurchasePlan } from '@cp/core';
 const euro = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 /** Ausente se muestra como «—», nunca como 0 €. */
 export const money = (cents: Cents | undefined) => (cents === undefined ? '—' : euro.format(cents / 100));
+export const shippingLabel = (cents: Cents | undefined) => cents === undefined ? 'pendiente' : cents === 0 ? 'gratis' : money(cents);
 export const signedMoney = (cents: Cents) => (cents > 0 ? `−${euro.format(cents / 100)}` : cents < 0 ? `+${euro.format(-cents / 100)}` : euro.format(0));
 
 export const STORE_NAMES: Record<string, string> = { pccomponentes: 'PcComponentes', aliexpress: 'AliExpress', 'amazon-es': 'Amazon.es', 'ebay-es': 'eBay.es' };

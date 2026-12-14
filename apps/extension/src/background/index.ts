@@ -1,5 +1,6 @@
 import { ALIEXPRESS_SELECTORS, captureAliExpressCart, captureCart, FIXTURE_SELECTORS, pageKind } from '../adapters/cart-capture';
-import { isRequest, toSnapshot, type CaptureResponse } from '../shared/messages';
+import { captureProductOffer } from '../adapters/offer-capture';
+import { isRequest, toSnapshot, type CaptureResponse, type OfferCaptureResponse } from '../shared/messages';
 
 // El gesto abre el panel y deja un aviso efímero, sin almacenar los productos.
 chrome.runtime.onInstalled.addListener(() => {
@@ -34,9 +35,26 @@ async function capture(): Promise<CaptureResponse> {
   }
 }
 
+async function captureOffer(): Promise<OfferCaptureResponse> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab?.id) return { ok: false, reason: 'no-tab' };
+  if (tab.url === undefined) return { ok: false, reason: 'no-permission' };
+  if (!tab.url.startsWith('https://')) return { ok: false, reason: 'unsupported' };
+  try {
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureProductOffer });
+    const result = injection?.result;
+    if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
+    if (result.kind !== 'ok') return { ok: false, reason: 'unsupported' };
+    return { ok: true, offer: result.offer };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return { ok: false, reason: /permission|access/i.test(detail) ? 'no-permission' : 'error', detail };
+  }
+}
+
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   // Solo mensajes de páginas de la propia extensión (el Side Panel), nunca de content scripts.
   if (sender.id !== chrome.runtime.id || sender.tab || !isRequest(message)) return false;
-  void capture().then(sendResponse);
+  void (message.type === 'capture-offer' ? captureOffer() : capture()).then(sendResponse);
   return true;
 });
