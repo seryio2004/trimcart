@@ -551,15 +551,17 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               </div>
               <span className="price">{money(line.unitPriceCents)}</span>
             </div>
-            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de cargos de importación</p>}
+            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de cargos de importación · si buscas almacén UE, comprueba entrega en 3–7 días</p>}
             {!line.selected ? <p className="reco keep">Producto sin seleccionar. Se excluye del cálculo.</p> :
               swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
             <p className="search-links">
               <span>Buscar alternativa</span>
+              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress UE<Icon name="external" /></a>
               <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress ES<Icon name="external" /></a>
-              <a href={`https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1`} target="_blank" rel="noreferrer">eBay ES<Icon name="external" /></a>
+              <a href={`https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1&LH_PrefLoc=3`} target="_blank" rel="noreferrer">eBay UE<Icon name="external" /></a>
               <a href={`https://www.amazon.es/s?k=${q}`} target="_blank" rel="noreferrer">Amazon ES<Icon name="external" /></a>
+              <a href={`https://www.pccomponentes.com/buscar/?query=${q}`} target="_blank" rel="noreferrer">PcComponentes<Icon name="external" /></a>
             </p>
             <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> No cambiar este producto</label>
             <Manual offers={manual.filter(o => o.lineId === line.lineId)} change={next =>

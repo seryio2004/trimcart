@@ -275,3 +275,28 @@ Para promocionar de **B → A** se requiere adicionalmente:
 - **[S4]** Agencia Tributaria (AEAT), envíos por valor de hasta 150 EUR: https://sede.agenciatributaria.gob.es/Sede/aduanas/comercio-electronico-pipe-envios-particulares/compras-internet-envios-particulares/envios-valor-hasta-150-euros.html *(fecha de referencia 2026-11-25)*.
 - **[S5]** Alibaba Developer / AliExpress Open Platform, `aliexpress.affiliate.product.query`: https://developer.alibaba.com/docs/api.htm?apiId=45803 *(consultado el 2026-11-25)*.
 - **[S10]** AliExpress, Términos de Uso de la plataforma: https://terms.alicdn.com/legal-agreement/terms/platform_service/20220531142242826/20220531142242826.html *(consultado el 2026-11-25)*.
+
+---
+
+## 8. Primer ensayo empírico real en checkout (`es.aliexpress.com`, 2026-12-14)
+
+Ejecutado en una sesión autenticada del operador en **España peninsular (EUR)**, leyendo exclusivamente el recuadro **Resumen** de `https://www.aliexpress.com/p/trade/confirm.html` (sin pulsar pagar, sin leer datos personales, dirección ni pagos; artículos de prueba retirados al terminar).
+
+### 8.1 Resultados medidos (EUR)
+
+| Ensayo | Composición | Subtotal | Envío | Gastos de importación estimados | Total |
+|---|---|---:|---:|---:|---:|
+| **T1** | 1 × BME280 (`1005008728942141`, vendedor `1102297373`) | 1,19 € | 1,99 € | **6,04 €** *(1 tasa)* | 9,22 € |
+| **T2** | 2 × BME280 en el **mismo anuncio** (`1005008728942141`) | 2,38 € | 1,99 € | **6,04 €** *(1 sola tasa)* | 10,41 € |
+| **T3** | 1 × BME280 (vendedor `1102297373`) + 1 × BME280 (vendedor `1103882519`, `1005007306812689`) | 2,63 € | 1,99 € *(envío combinado)* | **12,09 €** *(2 tasas × 6,05 €)* | 16,71 € |
+| **T4** | 4 artículos propios de vendedores distintos | 95,22 € | 10,60 € | **24,19 €** *(4 × 6,05 €)* | 130,01 € |
+| **T5** | 3 artículos propios: **2 chips distintos del mismo vendedor (`AGUHAJSU Chinese chip Store`)** + 1 artículo Choice | 13,12 € | 7,22 € | **12,11 €** *(2 × 6,05 € para 3 artículos)* | 32,45 € |
+| **T6** | Control completo: 7 artículos propios (T4 + T5) | 108,34 € | 15,83 € | **36,30 €** *(6 × 6,05 €)* | 160,47 € |
+| **T7** | Control completo + ambos BME280 (9 artículos) | 110,97 € | 15,83 € | **48,39 €** *(8 × 6,05 €; +12,09 € exactos)* | 175,19 € |
+
+### 8.2 Conclusiones demostradas y límites vigentes
+
+1. **Importe unitario observado en España (dic. 2026):** **6,04–6,05 €** por categoría/envío gravado (correspondiente a 3 € de arancel UE + 2 € de tramitación AEAT + 21 % IVA).
+2. **Duplicación entre vendedores:** el **mismo producto** comprado en dos anuncios/vendedores distintos (T3) duplica el recargo (`12,09 €` vs `6,04 €` en T2) incluso con envío combinado (`1,99 €`). Consolidar en un mismo anuncio ahorró **`6,05 €`** en tasas (`16,71 € → 10,41 €`, −38 %).
+3. **Agrupación real dentro del mismo vendedor:** dos productos distintos de la misma familia electrónica en el **mismo vendedor** (T5) compartieron una sola tasa (`12,11 €` para 3 productos).
+4. **Límites vigentes (nivel fiscal C mantenido):** antes de iniciar sesión, `es.aliexpress.com` no expone el importe de importación ni los códigos HS (`tariffCode` / `groupId` siguen sin exponerse en DOM). El cálculo fiscal automático del motor sigue en **nivel C** hasta completar la matriz completa E01–E10 y la validación de almacén UE.

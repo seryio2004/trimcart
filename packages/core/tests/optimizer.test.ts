@@ -240,4 +240,79 @@ describe('AC03: referencia independiente de fuerza bruta y límites', () => {
     expect(result.plans[0]!.explanation.join(' ')).toContain('no demuestra óptimo global');
     for (const value of [0, -1, 1.5]) await expect(optimize(f.snapshot, {}, defaultConstraints, { maxEvaluations: value })).rejects.toThrow();
   });
+  it('SINTÉTICO · carrito grande (10 líneas): beam minimiza categorías aduaneras agrupando vendedor mismo HS y almacén UE', async () => {
+    // Basado en la regla empírica observada en AliExpress ES (605 cént./categoría por envío no UE; 0 en almacén UE).
+    const DUTY_PER_GROUP_CENTS = 605;
+    const families = [
+      { id: 'c1', hs: 'hs-8542', hub: 'seller-chips', base: 220 },
+      { id: 'c2', hs: 'hs-8542', hub: 'seller-chips', base: 250 },
+      { id: 'c3', hs: 'hs-8542', hub: 'seller-chips', base: 310 },
+      { id: 'c4', hs: 'hs-8542', hub: 'seller-chips', base: 190 },
+      { id: 'k1', hs: 'hs-8544', hub: 'seller-cables', base: 180 },
+      { id: 'k2', hs: 'hs-8544', hub: 'seller-cables', base: 210 },
+      { id: 'k3', hs: 'hs-8544', hub: 'seller-cables', base: 240 },
+      { id: 's1', hs: 'hs-8536', hub: 'seller-switches', base: 160 },
+      { id: 's2', hs: 'hs-8536', hub: 'seller-switches', base: 175 },
+      { id: 's3', hs: 'hs-8536', hub: 'seller-switches', base: 205 },
+    ];
+    const hsByLine = Object.fromEntries(families.map(f => [f.id, f.hs]));
+    const lines = families.map(f => ({ ...line(f.id, f.base), sellerId: `scattered-${f.id}` }));
+    const snapshot: CartSnapshot = { fingerprint: 'SINTETICO-10-CAT', market: 'ES-peninsula', capturedAt, lines };
+    const alternatives: Record<string, Offer[]> = {};
+    const matching: NonNullable<OptimizerOptions['matching']> = {};
+    for (const [i, f] of families.entries()) {
+      const l = lines[i]!;
+      alternatives[f.id] = [
+        // Vendedor consolidado no UE (precio +40 cént., pero comparte envío y subpartida HS con su familia)
+        { ...offer(l, f.hub, f.base + 40, 'aliexpress'), sellerId: f.hub, shipFrom: 'CN' },
+        // Alternativa desde almacén europeo (+180 cént., pero 0 cént. de arancel de importación)
+        { ...offer(l, `eu-${f.id}`, f.base + 180, 'amazon-es'), sellerId: 'eu-warehouse', shipFrom: 'ES' },
+      ];
+      matching[f.id] = { packSize: 1, condition: 'new' };
+    }
+
+    const aliQuoteProvider = {
+      marketplaceId: 'aliexpress' as const,
+      quote: async (selections: PlanSelection[]) => {
+        const group = groupOrders(selections)[0]!;
+        const itemsCents = selections.reduce((s, x) => s + x.offer.unitPriceCents! * x.quantity, 0);
+        const consignmentId = selections[0]!.offer.sellerId ?? group.key;
+        const uniqueHs = [...new Set(selections.map(x => hsByLine[x.lineId]!))];
+        const dutyCents = uniqueHs.length * DUTY_PER_GROUP_CENTS;
+        return checkout(snapshot, selections, {}, {
+          itemsCents,
+          shippingCents: 0,
+          dutyCents,
+          includedInTotal: ['items', 'shipping', 'duty'],
+          totalCents: itemsCents + dutyCents,
+          breakdownComplete: true,
+          groups: uniqueHs.map(groupId => ({ consignmentId, groupId, evidence: 'observed' as const, source: 'SINTÉTICO', observedAt: capturedAt })),
+        });
+      },
+    };
+
+    const result = await optimize(snapshot, alternatives, defaultConstraints, {
+      matching,
+      beamWidth: 24,
+      maxEvaluations: 400,
+      maxQuoteRequests: 500,
+      rules: [{ marketplaceId: 'amazon-es', shippingCents: 0, finalCostsKnown: true }],
+      quoteProviders: [aliQuoteProvider],
+    });
+
+    const origGroups = confirmedGroupCount(result.original);
+    const best = result.plans[0]!;
+    const bestGroups = confirmedGroupCount(best);
+
+    expect(result.algorithm).toBe('beam');
+    expect(origGroups).toBe(10);
+    // Original: 2140 productos + 10 * 605 = 8190 céntimos (81,90 €)
+    expect(result.original.totalCents).toBe(8190);
+    // Consolidado: 3 vendedores agrupados (3 * 605 = 1815) + 2540 = 4355 cént. o aún menos con almacén UE (3940 cént.)
+    expect(best.totalCents).toBeLessThan(4400);
+    expect(result.original.totalCents! - best.totalCents!).toBeGreaterThan(3800);
+    // Verifica que todas las líneas se mantienen exactas y los grupos caen drásticamente (de 10 a <= 3 o 0 si todo UE)
+    expect(best.selections).toHaveLength(10);
+    if (bestGroups !== undefined) expect(bestGroups).toBeLessThanOrEqual(3);
+  });
 });

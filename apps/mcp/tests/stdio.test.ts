@@ -153,3 +153,14 @@ it('SINTÉTICO · no presenta URLs ficticias ni ganadores sin portes', async () 
   expect((await call('analyze_cart',{lines:[product],customOffers:[offer]})).structuredContent)
     .toMatchObject({optimizedCart:{status:'incomplete',links:[]}});
 });
+it('expone reglas empíricas de reducción de costes y tasas UE en recurso y prompt', async () => {
+  const rulesRes = await client.readResource({ uri: 'alicart://cost_reduction_rules' });
+  const text = 'text' in rulesRes.contents[0]! ? rulesRes.contents[0]!.text : '';
+  expect(text).toContain('mismo vendedor');
+  expect(text).toContain('6,05 €');
+  expect(text).toContain('3–7 días');
+  const prompt = await client.getPrompt({ name: 'comprar_en_aliexpress', arguments: { lista: '2 ESP32 y 1 BME280' } });
+  const promptText = prompt.messages[0]!.content.type === 'text' ? prompt.messages[0]!.content.text : '';
+  expect(promptText).toContain('Agrupa la misma familia HS en el mismo vendedor');
+  expect(promptText).toContain('euOnly=true');
+});
