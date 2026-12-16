@@ -82,7 +82,8 @@ async function call<T>(base: string, path: string, init?: RequestInit): Promise<
 
 export type ManualOffer = NonNullable<CompareProductRequest['customOffers']>[number];
 
-async function withFallback<T>(remote: () => Promise<T>, local: () => Promise<T>): Promise<T & { offline: boolean }> {
+async function withFallback<T>(remote: (() => Promise<T>) | undefined, local: () => Promise<T>): Promise<T & { offline: boolean }> {
+  if (!remote) return { ...await local(), offline: true };
   try { return { ...await remote(), offline: false }; }
   catch (error) {
     if (!(error instanceof ApiError && error.offline)) throw error;
@@ -95,14 +96,14 @@ function post<T>(base: string, path: string, body: unknown) {
 export const api = {
   clearOptimizedCart: (base: string) => post(base, '/api/clear-optimized-cart', {}).catch(() => undefined),
   health: (base: string) => call<{ ok: boolean; mode: string }>(base, '/health'),
-  demoCart: async (_base: string) => demoSnapshot(),
-  analyze(base: string, snapshot: CartSnapshot, constraints: Partial<UserConstraints>, customOffers: ManualOffer[] = [], demo = true) {
+  demoCart: async () => demoSnapshot(),
+  analyze(base: string | undefined, snapshot: CartSnapshot, constraints: Partial<UserConstraints>, customOffers: ManualOffer[] = [], demo = true) {
     // Los portes leídos por línea pueden ser compartidos. Solo los del formulario
     // manual acreditan que precio + envío cubren el total del pedido.
     const lines = snapshot.lines.map(({ shippingCents: _observed, ...line }: CapturedCartLine) => line);
     const body = { snapshot: { ...snapshot, lines }, constraints, customOffers, demo };
-    return withFallback<AnalyzeResponse>(() => post(base, '/api/analyze', body), () => analyze(body));
+    return withFallback<AnalyzeResponse>(base ? () => post(base, '/api/analyze', body) : undefined, () => analyze(body));
   },
-  compareProduct: (base: string, body: CompareProductRequest) =>
-    withFallback<CompareProductResponse>(() => post(base, '/api/compare-product', body), () => compareProduct(body)),
+  compareProduct: (base: string | undefined, body: CompareProductRequest) =>
+    withFallback<CompareProductResponse>(base ? () => post(base, '/api/compare-product', body) : undefined, () => compareProduct(body)),
 };

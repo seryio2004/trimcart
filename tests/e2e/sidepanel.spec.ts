@@ -70,7 +70,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(base => localStorage.setItem('settings.v1', JSON.stringify({ apiBase: base })), apiBase);
+  await page.addInitScript(base => localStorage.setItem('settings.v1', JSON.stringify({ apiBase: base, apiEnabled: true })), apiBase);
 });
 
 test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) => {
@@ -139,11 +139,15 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist],
   });
   try {
-    await context.route('http://127.0.0.1:8787/**', route => route.abort());
+    const calls: string[] = [];
+    await context.route('http://127.0.0.1:8787/**', route => {
+      calls.push(route.request().url());
+      return route.abort();
+    });
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
     const page = await context.newPage();
     await page.goto(new URL('/sidepanel.html', worker.url()).href);
-    await page.getByText('Usar carrito de ejemplo').click();
+    await page.getByRole('button', { name: 'Usar carrito de ejemplo' }).click();
     const total = page.locator('.summary .strong');
     await expect(total).toContainText('€');
     const before = await total.innerText();
@@ -163,6 +167,32 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     await expect(total).not.toHaveText(before);
     await expect(page.locator('.line').first()).toContainText('Amazon.es a 1,00');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.locator('.pill')).toHaveText('Solo navegador');
+    await page.getByText('Producto individual', { exact: true }).click();
+    await page.getByLabel('Producto', { exact: true }).fill('BME280');
+    await page.getByLabel(/Catálogo SINTÉTICO/).check();
+    await page.getByRole('button', { name: 'Buscar opción más barata' }).click();
+    await expect(page.locator('.winner')).toContainText('3,80');
+    expect(calls).toEqual([]);
+
+    await page.locator('.server-settings summary').click();
+    await page.getByLabel('Dirección del servidor local').fill(apiBase);
+    const toggle = page.getByLabel('Usar API local o puente MCP');
+    const sent = page.waitForResponse(apiBase + '/api/analyze');
+    await toggle.check();
+    expect((await sent).ok()).toBe(true);
+    await expect(page.locator('.pill')).toHaveText('Conectado');
+    await page.reload();
+    await expect(page.locator('.pill')).toHaveText('Conectado');
+    await page.locator('.server-settings summary').click();
+    await toggle.uncheck();
+    await expect(page.locator('.pill')).toHaveText('Solo navegador');
+    page.once('dialog', dialog => dialog.accept());
+    await Promise.all([page.waitForEvent('load'), page.getByText('Borrar datos del panel').click()]);
+    await expect(page.locator('.pill')).toHaveText('Solo navegador');
+    await page.locator('.server-settings summary').click();
+    await expect(page.getByLabel('Dirección del servidor local')).toHaveValue('http://127.0.0.1:8787');
+    expect(calls).toEqual([]);
   } finally { await context.close(); }
 });
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, CartSnapshot, MarketplaceId, PlanSelection, PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
-import { DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
+import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
 import { Product, Manual, OfferGroups } from './Product';
 import { Icon } from './Icon';
@@ -56,20 +56,21 @@ export function App() {
   const [selectedPlanId, setSelectedPlanId] = useState<string>();
   const [online, setOnline] = useState<boolean>();
   const request = useRef(0);
+  const base = activeApi(settings);
 
   useEffect(() => {
-    if (!loaded) return;
     setOnline(undefined);
+    if (!loaded || !base) return;
     let active = true;
-    api.health(settings.apiBase).then(() => { if (active) setOnline(true); }, () => { if (active) setOnline(false); });
+    api.health(base).then(() => { if (active) setOnline(true); }, () => { if (active) setOnline(false); });
     return () => { active = false; };
-  }, [loaded, settings.apiBase]);
+  }, [loaded, base]);
 
   const analyze = useCallback(async (snap: CartSnapshot, lockedIds: string[], s: Settings) => {
     const id = ++request.current;
     setPhase({ kind: 'analyzing' });
     try {
-      const response = await api.analyze(s.apiBase, snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress');
+      const response = await api.analyze(activeApi(s), snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress');
       if (id !== request.current) return;
       setData(response);
       setSelectedPlanId(response.result.plans[0]?.id);
@@ -112,7 +113,7 @@ export function App() {
       const response = await chrome.runtime.sendMessage<{ type: 'capture-cart' }, CaptureResponse>({ type: 'capture-cart' });
       if (captureId !== request.current) return;
       if (!response.ok) {
-        void api.clearOptimizedCart(settings.apiBase);
+        if (base) void api.clearOptimizedCart(base);
         const p = CAPTURE_PROBLEMS[response.reason];
         setPhase({ kind: 'problem', ...p, action: 'demo' });
         return;
@@ -120,7 +121,7 @@ export function App() {
       start(response.snapshot, response.source);
     } catch {
       if (captureId !== request.current) return;
-      void api.clearOptimizedCart(settings.apiBase);
+      if (base) void api.clearOptimizedCart(base);
       setPhase({ kind: 'problem', ...CAPTURE_PROBLEMS.error, action: 'demo' });
     }
   };
@@ -149,13 +150,13 @@ export function App() {
       void consume();
     });
     return () => { active = false; chrome.storage.session.onChanged.removeListener(changed); };
-  }, [loaded, settings.apiBase]);
+  }, [loaded, base]);
 
   const useDemoCart = async () => {
     setSingle(false);
     window.scrollTo(0, 0);
     setPhase({ kind: 'capturing' });
-    try { start(await api.demoCart(settings.apiBase), 'demo'); }
+    try { start(await api.demoCart(), 'demo'); }
     catch { setOnline(false); setPhase({ kind: 'problem', action: 'retry', title: 'El servidor local no responde', body: 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' }); }
   };
 
@@ -165,6 +166,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
+  if (!loaded) return null;
   const busy = phase.kind === 'capturing' || phase.kind === 'analyzing';
 
   const selectedCount = snapshot?.lines.filter(line => line.selected).length ?? 0;
@@ -175,7 +177,8 @@ export function App() {
     <main className="app">
       <header className="top">
         <div className="brand"><img src="./icons/icon-48.png" width="30" height="30" alt="" />TrimCart</div>
-        <ServerPill online={online} />
+        {base ? <ServerPill online={online} /> :
+          <span className="pill" role="status">Solo navegador</span>}
       </header>
 
       <div className="modes" role="group" aria-label="Qué comparar">
@@ -224,7 +227,7 @@ export function App() {
         {snapshot && <>
           <CartAudit snapshot={snapshot} source={source} />
           {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
-            {data.offline ? 'Sin servidor local. ' : ''}
+            {base && data.offline ? 'Sin servidor local. ' : ''}
             <button type="button" className="link" onClick={() => {
               setView('products');
               document.getElementById('tab-products')?.focus();
@@ -262,14 +265,14 @@ export function App() {
               onToggleLock={id => setLocked(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))} />}
           </div>
           <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden={view !== 'settings'}>
-            {view === 'settings' && <Preferences settings={settings} update={update} />}
+            {!single && view === 'settings' && <Preferences settings={settings} update={update} />}
           </div>
         </>}
       </div>
       {(single || snapshot) && <div className="actions">{demo}</div>}
-      {!snapshot && <>
-        {online === false && <p className="fine offline">Sin servidor puedes usar ofertas manuales y el catálogo de ejemplo.</p>}
-        <details><summary>Cómo comparar un carrito</summary><Intro apiBase={settings.apiBase} /></details>
+      {(!snapshot || single) && <>
+        {base && online === false && <p className="fine offline">Sin servidor puedes usar ofertas manuales y el catálogo de ejemplo.</p>}
+        <details><summary>Cómo comparar un carrito</summary><Intro /></details>
         <details className="server-settings"><summary>Preferencias y servidor local</summary>
           <Preferences settings={settings} update={update} /></details>
       </>}
@@ -282,12 +285,12 @@ function ServerPill({ online }: { online: boolean | undefined }) {
   return <span role="status" className={`pill ${online ? 'ok' : online === false ? 'off' : ''}`} title={label}><span className="dot" />{online ? 'Conectado' : online === false ? 'Sin servidor' : 'Comprobando…'}</span>;
 }
 
-function Intro({ apiBase }: { apiBase: string }) {
+function Intro() {
   return (
     <section className="intro">
       <h2>¿Te sale más barato en otra tienda?</h2>
       <ol>
-        <li>Abre tu carrito. Para la demo: <a href={`${apiBase}/demo/carrito-aliexpress`} target="_blank" rel="noreferrer">carrito de prueba</a>.</li>
+        <li>Abre tu carrito de AliExpress España o pulsa «Usar carrito de ejemplo».</li>
         <li>Pulsa <b>Optimizar cesta</b>. Solo se leen los productos, nunca tus datos de pago ni tu dirección.</li>
         <li>Compara el total con envío por tienda y elige. La extensión no compra ni paga nada por ti.</li>
       </ol>
@@ -589,18 +592,31 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
 }
 
 function ApiBaseField({ settings, update }: { settings: Settings; update: (p: (s: Settings) => Settings) => void }) {
-  const [invalid, setInvalid] = useState(false);
+  const [address, setAddress] = useState(settings.apiBase);
+  const invalid = !isLocalApi(address.trim());
   return (
-    <label className="field">Dirección del servidor local
-      <input type="url" defaultValue={settings.apiBase} key={settings.apiBase} aria-invalid={invalid}
-        onChange={() => setInvalid(false)}
-        onBlur={e => {
-          const v = e.target.value.trim();
-          if (!isLocalApi(v)) { setInvalid(true); return; }
-          if (v !== settings.apiBase) update(s => ({ ...s, apiBase: v }));
-        }} />
+    <fieldset>
+      <legend>Conexión</legend>
+      <label className="field">Dirección del servidor local
+        <input type="url" disabled={settings.apiEnabled} value={address} aria-invalid={invalid}
+          onChange={e => setAddress(e.target.value)}
+          onBlur={() => {
+            const apiBase = address.trim();
+            if (!invalid && apiBase !== settings.apiBase) update(s => ({ ...s, apiBase }));
+          }} />
       {invalid && <small role="alert">Usa HTTP con localhost o 127.0.0.1 y un puerto válido. Sigue activo {settings.apiBase}.</small>}
-    </label>
+      </label>
+      <p className="fine" id="connection-note">
+        Al activar la conexión se envían la cesta abierta, las búsquedas, las ofertas y los filtros al servidor indicado.
+        Puede consultar tiendas y, con el puente MCP, compartir el resultado durante 5 minutos.
+      </p>
+      <label className="check"><input type="checkbox" checked={settings.apiEnabled} disabled={invalid}
+        aria-describedby="connection-note" onChange={e => {
+          const apiEnabled = e.target.checked;
+          update(s => ({ ...s, apiEnabled, apiBase: address.trim() }));
+        }} /> Usar API local o puente MCP</label>
+      {settings.apiEnabled && <small>Desactiva la conexión para cambiar la dirección o calcular solo en el navegador.</small>}
+    </fieldset>
   );
 }
 
@@ -633,7 +649,12 @@ function Preferences({ settings, update }: { settings: Settings; update: (p: (s:
           <input type="date" value={c.maxDeliveryDate?.slice(0, 10) ?? ''}
             onChange={e => { const { maxDeliveryDate: _drop, ...rest } = c; update(s => ({ ...s, constraints: e.target.value ? { ...rest, maxDeliveryDate: `${e.target.value}T23:59:59Z` } : rest })); }} /></label>
       </fieldset>
-      <fieldset><legend>Avanzado</legend><ApiBaseField settings={settings} update={update} /></fieldset>
+      <ApiBaseField settings={settings} update={update} />
+      <button className="secondary" type="button" onClick={async () => {
+        if (!window.confirm('¿Borrar las preferencias y cerrar los resultados y formularios de este panel? Los resultados ya enviados al MCP caducan por separado.')) return;
+        await clearSettings();
+        location.reload();
+      }}>Borrar datos del panel</button>
     </section>
   );
 }

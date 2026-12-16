@@ -6,7 +6,7 @@ import { affiliateNotice, listingUrl, productLink, promotionLink } from '../../.
 import { api, type CompareProductRequest, type CompareProductResponse, type ManualOffer } from './api';
 import { COVERAGE_LABELS, MATCH_LABELS, money, shippingLabel, storeName } from './format';
 import type { OfferCaptureResponse } from '../shared/messages';
-import type { Settings } from './storage';
+import { activeApi, type Settings } from './storage';
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 function amount(form: FormData, key: string) {
@@ -184,7 +184,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
       const product: CompareProductRequest['product'] = example ? { ...example, quantity: 1 } :
         { title: url ? field(f,'reference') || 'Producto por URL' : value,
           ...(url ? { url: url.origin + url.pathname } : {}), ...(/^\d{8,14}$/.test(value) ? { gtin: value } : {}), ...identity(f) };
-      const response = await api.compareProduct(settings.apiBase, { product, customOffers, demo, constraints: settings.constraints });
+      const response = await api.compareProduct(activeApi(settings), { product, customOffers, demo, constraints: settings.constraints });
       if (id === version.current) { setData(response); connected(!response.offline); }
     } catch (e) { if (id === version.current) setError((e as Error).message); }
     finally { if (id === version.current) setBusy(false); }

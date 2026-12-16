@@ -56,11 +56,17 @@ describe('SINTÉTICO · ficha de producto', () => {
     expect(snapshot.lines[0]).toHaveProperty('shippingCents', 0);
   });
 
+  it('una dirección guardada antes del selector no autoriza el envío de la cesta', async () => {
+    const apiBase = 'http://127.0.0.1:8788';
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ apiBase }) });
+    expect(await loadSettings()).toMatchObject({ apiBase, apiEnabled: false });
+  });
+
   it('ignora servidores externos y preferencias corruptas', async () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({
-      apiBase: 'https://example.invalid', constraints: { enabledMarketplaces: null, ownedMemberships: 42, exactMatchesOnly: false },
+      apiEnabled: true, apiBase: 'https://example.invalid', constraints: { enabledMarketplaces: null, ownedMemberships: 42, exactMatchesOnly: false },
     }) });
-    expect(await loadSettings()).toMatchObject({ apiBase: 'http://127.0.0.1:8787', constraints: {
+    expect(await loadSettings()).toMatchObject({ apiEnabled: false, apiBase: 'http://127.0.0.1:8787', constraints: {
       enabledMarketplaces: expect.arrayContaining(['aliexpress']), ownedMemberships: [], exactMatchesOnly: true,
     } });
   });
