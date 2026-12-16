@@ -95,3 +95,29 @@ it('SINTÉTICO · conserva la ficha limpia y marca solo la promoción autorizada
     expect(winningCart(data).links).toEqual([]);
   }
 });
+
+it('SINTÉTICO · acorta títulos largos priorizando modelos y conserva referencias explícitas y títulos cortos', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env, request);
+  const { gtin: _gtin, mpn: _mpn, brand: _brand, ...base } = snapshot.lines[0]!;
+  const title = 'Placa de desarrollo con alimentación 3.3V para proyectos de electrónica ESP32-S3 esp32-s3 N16R8';
+  const lines = [
+    { ...base, title },
+    { ...base, title: 'Kit ESP32-S3 3.3V con cable' },
+    { ...base, title, brand: 'Marca', mpn: 'ESP32-S3 N16R8' },
+    { ...base, title, gtin: '4012345678901' },
+  ];
+  const budget = { remaining: 5 };
+  for (const line of lines) await provider.search(line, budget);
+  expect(request.mock.calls.map(([, init]) => (init?.body as URLSearchParams).get('keywords'))).toEqual([
+    'ESP32-S3 N16R8 Placa', 'Kit ESP32-S3 3.3V con cable', 'Marca ESP32-S3 N16R8', '4012345678901',
+  ]);
+  await provider.search({ ...base, title: title + ' https://example.invalid' }, budget);
+  expect(budget.remaining).toBe(1);
+});
+
+it('SINTÉTICO · una respuesta de proveedor 405 no acredita una búsqueda correcta', async () => {
+  const provider = new AliCatalog({ ...env, ALIEXPRESS_GATEWAY: 'open-platform' }, async () =>
+    Response.json({ aliexpress_affiliate_product_query_response: { resp_result: { resp_code: 405 } } }));
+  expect(await provider.search(snapshot.lines[0]!, { remaining: 1 })).toEqual({ status: 'error', offers: [] });
+});

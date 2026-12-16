@@ -70,6 +70,8 @@ npm run dev:api
 
 Si el puerto está ocupado, usa por ejemplo `PORT=8788 npm run dev:api` en Bash y cambia la dirección del panel a `http://127.0.0.1:8788`. En PowerShell ejecuta `$env:PORT = "8788"` antes de iniciar la API.
 
+La API y el puente MCP escuchan en el propio equipo. Ejecuta el servidor en el equipo donde usas Chrome. El panel solo admite direcciones HTTP en `127.0.0.1` o `localhost`.
+
 ### Proveedores opcionales
 
 Crea `apps/api/.env` copiando [la plantilla](apps/api/.env.example) **solo si aún no existe**. Configura únicamente los proveedores autorizados que vayas a usar. Quita el prefijo de comentario de las variables elegidas y reinicia el proceso de API o MCP después de editar el archivo. Nunca incluyas claves en el panel, el ZIP o Git.
@@ -79,7 +81,9 @@ Crea `apps/api/.env` copiando [la plantilla](apps/api/.env.example) **solo si a�
 | AliExpress Open Platform | `ALIEXPRESS_GATEWAY=open-platform`, `ALIEXPRESS_APP_KEY` y `ALIEXPRESS_APP_SECRET` de una aplicación autorizada | `npm run aliexpress:check -w apps/api` |
 | [eBay Browse](docs/ebay-credenciales.md) | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID=EBAY_ES` y `EBAY_ENV=sandbox` para pruebas o `production` con claves de producción | `npm run ebay:check -w apps/api` |
 
-Para buscar en AliExpress usa una consulta real con el catálogo sintético desmarcado. La búsqueda se limita al contexto de España peninsular. eBay puede recibir consultas incluso durante la demo si está configurado y habilitado. Para una prueba completamente local usa **Solo navegador**.
+Para buscar en AliExpress usa una consulta real con el catálogo sintético desmarcado. La búsqueda se limita al contexto de España peninsular. TrimCart realiza hasta cinco consultas a AliExpress por análisis. Prioriza el GTIN o la marca y el MPN. Si solo tiene un título largo, extrae hasta tres términos para buscar y conserva el título completo para comprobar la equivalencia.
+
+eBay puede recibir consultas incluso durante la demo si está configurado y habilitado. Para una prueba completamente local usa **Solo navegador**.
 
 La afiliación de AliExpress es opcional. Requiere un `ALIEXPRESS_TRACKING_ID` autorizado y `ALIEXPRESS_AFFILIATE_LINKS=enabled`. El panel identifica los enlaces de afiliado y ofrece acceso directo alternativo.
 

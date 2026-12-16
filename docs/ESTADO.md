@@ -245,7 +245,17 @@ Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build 
 - **Repaso pre-lanzamiento (Astra 6.3):** mejoras de captura en extensión (precios ambiguos, portes condicionados, conservación de formulario al conceder permiso), aviso explícito de afiliación sin coste extra + enlace directo alternativo, corrección de inicialización de AliExpress en API y marca unificada TrimCart en MCP.
 - **Verificación integral:** `typecheck`, `lint`, **177 pruebas unitarias Vitest**, `build`, `package` (ZIP actualizado), **8 E2E Playwright** y `aliexpress:check` en vivo **VERDES**. Publicado en `git@github.com:seryio2004/trimcart.git` (`main`). Sin secretos ni `landing/`/`video/` en el repo público.
 
+**2026-12-14 (gpt/Codex) — nuevo logotipo de TrimCart, sin commit.**
+- Carrito blanco con un corte diagonal que separa una pieza menta sobre una insignia esmeralda. Maestro en `landing/assets/trimcart-logo.svg`, PNG promocional de 512 px y favicon `trimcart.png` idéntico al icono de 128 px. Sustituidos los PNG de 16, 48 y 128 px en `apps/extension/public/icons/`. La versión de 16 px ajusta el asa y las ruedas a la cuadrícula.
+- Inspeccionada la hoja `landing/trimcart-logo-proof.png` en Chromium con Playwright a 16, 32, 48, 128 y 512 px sobre blanco y pizarra. La muestra de 32 px usa el PNG de 128 px. Cabecera real centrada en escritorio (36 px) y móvil (30 px). La carpeta `landing/` sigue excluida de Git.
+- Pasaron `npm run typecheck && npm test && npm run build && npm run package` con 177 pruebas Vitest. Los ocho archivos de `comparador-precios-extension.zip` coinciden byte a byte con `apps/extension/dist/` y los tres iconos con sus originales. Sin cambios de lógica ni contratos.
+
 **2026-12-16 (gpt/Codex) — conexión opcional en TrimCart y guía de uso para main.**
 - El panel arranca en «Solo navegador», también con preferencias antiguas. Sin activación explícita no consulta la salud de la API, no envía análisis ni solicita borrar resultados al servidor. «Usar API local o puente MCP» recuerda la elección, informa del envío de la cesta abierta y conserva el cálculo local de respaldo. «Borrar datos del panel» elimina las preferencias y recarga el panel tras confirmar. La copia ya compartida con el MCP caduca por separado.
 - README en español con instalación desde ZIP o fuentes, prueba BME280 SINTÉTICA, cesta y ofertas manuales, proveedores opcionales, API independiente, MCP por stdio con y sin puente, privacidad y diagnóstico.
 - Verificados typecheck, 178 pruebas Vitest, lint, build, package y 8 E2E Chromium. El E2E MV3 comprueba ausencia de llamadas al servidor predeterminado, activación con puerto alternativo, persistencia y borrado. MCP compilado probado en ambos modos con datos SINTÉTICOS y sin credenciales. ZIP contrastado con dist, 8 archivos idénticos. Sin consultas a proveedores reales en esta tarea. Nivel fiscal C.
+
+**2026-12-16 (gpt/Codex) — revisión e integración de cambios pendientes.**
+- Incorporados los tres iconos y la abreviación de títulos largos en el proveedor AliExpress. Se conservan las referencias explícitas y la validación con la línea original. README actualizado.
+- Descartados el aumento de 5 a 12 consultas, la clasificación de 405 como éxito sin evidencia y la exposición por LAN o Tailscale sin autenticación. API y puente MCP siguen en loopback según ADR-0003.
+- Pasaron typecheck, 180 pruebas Vitest, lint, build, package y 8 E2E Chromium. ZIP verificado byte a byte frente a dist. Pruebas de búsqueda con datos SINTÉTICOS, sin consultas en vivo.

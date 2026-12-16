@@ -22,6 +22,37 @@ export function loadAliEnv(env: NodeJS.ProcessEnv = process.env, path = new URL(
   }
 }
 
+const STOP_WORDS = new Set([
+  'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'en', 'con', 'sin', 'para', 'por', 'al', 'a',
+  'the', 'for', 'with', 'and', 'or', 'of', 'to', 'in', 'on', 'new', 'original', 'hot', 'pcs', 'lot', 'set', 'kit',
+]);
+
+const UNIT_TOKEN = /^\d+(?:\.\d+)?(?:v|mv|a|ma|w|mw|hz|khz|mhz|ghz|mm|cm|m|g|kg|mb|gb|tb|kb|mah|ohm|k|uf|nf|pf|bit|pin|pins|ch|pcs)$/i;
+
+/** Solo abrevia títulos largos. La coincidencia se valida con la línea original. */
+function titleKeywords(title: string): string {
+  const clean = title.replace(/\s+/gu, ' ').trim();
+  if (clean.length <= 60) return clean;
+  const tokens = clean.match(/[\p{L}\p{N}]+(?:[.+/-][\p{L}\p{N}]+)*/gu) ?? [];
+  const seen = new Set<string>();
+  const models: string[] = [];
+  const words: string[] = [];
+  for (const token of tokens) {
+    const key = token.toLowerCase();
+    if (seen.has(key) || STOP_WORDS.has(key) || UNIT_TOKEN.test(key)) continue;
+    seen.add(key);
+    if (token.length >= 4 && /\p{L}/u.test(token) && /\d/.test(token)) models.push(token);
+    else words.push(token);
+  }
+  const picked: string[] = [];
+  for (const token of [...models, ...words]) {
+    if ([...picked, token].join(' ').length > 60) continue;
+    picked.push(token);
+    if (picked.length === 3) break;
+  }
+  return picked.join(' ') || clean.slice(0, 60);
+}
+
 // AliExpress Open Platform oficial (https://api-sg.aliexpress.com/sync, HMAC-SHA256)
 // y compatibilidad opcional con pasarela TOP heredada (eco.taobao.com/router/rest).
 // No requiere sesión del comprador. Solo habilitar con acceso autorizado de aplicación.
@@ -46,8 +77,9 @@ export class AliCatalog {
   get enabled() { return !!(this.#gateway && this.#key && this.#secret); }
 
   async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus}> {
-    const keywords = (line.gtin || (line.mpn ? [line.brand,line.mpn].filter(Boolean).join(' ') : line.title)).trim();
-    if (!this.enabled || !keywords || /https?:|@|www\.|Producto por URL/i.test(keywords)) return { offers: [], status: 'not-queried' };
+    const rawKeywords = (line.gtin || (line.mpn ? [line.brand,line.mpn].filter(Boolean).join(' ') : line.title)).trim();
+    if (!this.enabled || !rawKeywords || /https?:|@|www\.|Producto por URL/i.test(rawKeywords)) return { offers: [], status: 'not-queried' };
+    const keywords = line.gtin || line.mpn ? rawKeywords.slice(0, 100) : titleKeywords(rawKeywords);
     if (budget.remaining <= 0 || Date.now() < this.#until) return { offers: [], status: 'error' };
     budget.remaining--;
     const retrievedAt = new Date().toISOString();
@@ -56,12 +88,12 @@ export class AliCatalog {
       const params: Record<string,string> = isOpen ? {
         method: 'aliexpress.affiliate.product.query', app_key: this.#key, sign_method: 'sha256',
         timestamp: String(Date.now()),
-        keywords: keywords.slice(0,100), page_size: '3', sort: 'SALE_PRICE_ASC',
+        keywords, page_size: '3', sort: 'SALE_PRICE_ASC',
         ship_to_country: 'ES', target_currency: 'EUR', target_language: 'ES',
       } : {
         method: 'aliexpress.affiliate.product.query', app_key: this.#key, format: 'json', v: '2.0', sign_method: 'hmac',
         timestamp: new Date(Date.now() + 8 * 3600000).toISOString().slice(0,19).replace('T',' '),
-        keywords: keywords.slice(0,100), page_size: '3', sort: 'SALE_PRICE_ASC',
+        keywords, page_size: '3', sort: 'SALE_PRICE_ASC',
         ship_to_country: 'ES', target_currency: 'EUR', target_language: 'ES',
       };
       if (this.#trackingId) params.tracking_id = this.#trackingId;
