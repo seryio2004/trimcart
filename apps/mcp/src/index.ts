@@ -101,7 +101,8 @@ server.registerTool('compare_product', {
   const data = await compareProduct({ ...common(args), product: args.product, customOffers: args.customOffers }, ebay, ali);
   const win = data.cheapest;
   const link = win && productLink(win.offer.url);
-  return reply(data, (win ? '**' + win.offer.marketplaceId + ' · ' + money(win.totalCents) + '** ' + (link ?? 'Sin ficha directa') : 'Sin opción equivalente con coste completo.') + '\n\n' + summary(data, data.offers));
+  const origin = win?.offer.marketplaceId === 'reference' ? 'Precio de partida' : win?.offer.marketplaceId;
+  return reply(data, (win ? '**' + origin + ' · ' + money(win.totalCents) + '** ' + (link ?? 'Sin ficha directa') : 'Sin opción equivalente con coste completo.') + '\n\n' + summary(data, data.offers));
 }));
 server.registerTool('get_status', { description: 'Proveedores configurados y reglas cargadas, sin consultar tiendas.',
   annotations, inputSchema: {}, outputSchema: { aliCatalogConfigured: z.boolean(), fiscalLevel: z.literal('C'), rules: z.array(z.unknown()), marketplaces: z.array(z.unknown()) },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CartLine, CartSnapshot, MarketplaceId, PlanSelection, PurchasePlan } from '@cp/core';
+import { sumOrderTotals, type CartLine, type CartSnapshot, type MarketplaceId, type PlanSelection, type PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
@@ -473,14 +473,16 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
       {plan.status === 'incomplete' && <p className="warn">Faltan costes por confirmar: este plan no se puede comparar todavía.</p>}
       {[...byStore].map(([store, selections]) => {
         const quotes = plan.quotes.filter(q => q.marketplaceId === store);
-        const shipping = !quotes.length ? undefined : quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0);
-        const total = quotes.length ? quotes.reduce((sum, q) => sum + q.totalCents, 0) : undefined;
+        // Una cotización parcial no acredita ni el total ni los portes de la tienda.
+        const complete = plan.status !== 'incomplete';
+        const shipping = complete && quotes.length ? quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0) : undefined;
+        const total = complete ? sumOrderTotals(quotes) : undefined;
         return (
           <div className={store === 'ebay-es' ? 'store ebay' : 'store'} key={store}>
             <div className="store-head">
               <strong>{storeName(store)}</strong>
-              <strong>{money(total)}</strong>
-              <small>Envío {shippingLabel(shipping)}{quotes.length > 0 && ` · ${quotes.length} ${quotes.length === 1 ? 'pedido' : 'pedidos'}`}</small>
+              <strong>{total === undefined ? 'Total pendiente' : money(total)}</strong>
+              <small>Envío {shippingLabel(shipping)}{complete && quotes.length > 0 && ` · ${quotes.length} ${quotes.length === 1 ? 'pedido' : 'pedidos'}`}</small>
             </div>
             <ul>
               {selections.map(s => {

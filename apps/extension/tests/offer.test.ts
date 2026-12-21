@@ -44,6 +44,29 @@ describe('SINTÉTICO · ficha de producto', () => {
     }
   });
 
+  it('solo anuncia portes cuando el destino confirma España sin restricciones adicionales', () => {
+    const shippingRate = { value: '0', currency: 'EUR' };
+    for (const shippingDetails of [
+      { shippingRate },
+      { shippingRate, shippingDestination: { addressCountry: 'ES', postalCodeRange: { postalCodeBegin: '35000', postalCodeEnd: '38999' } } },
+      { shippingRate, shippingDestination: { addressCountry: 'ES', addressRegion: 'Madrid' } },
+      { shippingRate, shippingDestination: { addressCountry: 'ES' }, doesNotShip: true },
+    ]) {
+      const data = capture({ ...base, offers: { ...offer, shippingDetails } });
+      expect(data).toMatchObject({ kind: 'ok', offer: { unitPriceCents: 230 } });
+      expect(data).not.toHaveProperty('offer.shippingCents');
+    }
+    expect(capture({ ...base, offers: { ...offer, shippingDetails: {
+      shippingRate, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'ES' }, doesNotShip: false,
+    } } })).toMatchObject({ kind: 'ok', offer: { unitPriceCents: 230, shippingCents: 0 } });
+  });
+
+  it('un precio de un grupo de variantes no se convierte en precio unitario si el tipo viene como lista', () => {
+    const data = capture({ ...base, offers: { ...offer, '@type': ['Thing', 'AggregateOffer'] } });
+    expect(data).toMatchObject({ kind: 'ok' });
+    expect(data).not.toHaveProperty('offer.unitPriceCents');
+  });
+
   it('un servidor incompatible activa el cálculo local y los portes observados no crean una cotización', async () => {
     vi.stubGlobal('fetch', async () => Response.json({}));
     const snapshot = toSnapshot({ kind: 'ok', market: 'ES-peninsula', lines: [{

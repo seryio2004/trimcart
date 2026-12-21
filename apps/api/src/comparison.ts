@@ -2,8 +2,8 @@ import {
   defaultConstraints, matchOffer, offerKey, optimize,
   type CartLine, type CartSnapshot, type MatchRequirements, type Offer, type OrderRule, type ProviderStatus, type UserConstraints,
 } from '@cp/core';
-import { CATALOG, DEMO_RULES, MARKETPLACES, SYNTHETIC } from './catalog';
-import { listingUrl } from './winners';
+import { CATALOG, DEMO_LINES, DEMO_RULES, MARKETPLACES, SYNTHETIC } from './catalog';
+import { listingUrl, marketplaceForUrl } from './winners';
 
 // El panel inyecta el proveedor sin red. OAuth y Node quedan fuera del bundle MV3.
 interface Provider {
@@ -200,7 +200,9 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
   const coverage: Record<string, ProviderStatus> = Object.fromEntries(MARKETPLACES.map(m => [m.id,
     demo && constraints.enabledMarketplaces.includes(m.id) && !(m.id === 'ebay-es' && ebay.mode === 'ebay-api') ? 'manual' : 'not-queried']));
   const rules: OrderRule[] = demo ? DEMO_RULES.filter(r => r.marketplaceId !== 'ebay-es' || ebay.mode === 'synthetic')
-    .map(r => ({ ...r, appliesTo: selections => selections.every(s => !s.offer.sellerId?.startsWith('manual-')) })) : [];
+    .map(r => ({ ...r, appliesTo: selections => selections.every(({ offer }) =>
+      ('source' in offer && offer.source === SYNTHETIC) || DEMO_LINES.some(l => l.url === offer.url &&
+        l.marketplaceId === offer.marketplaceId && l.productId === offer.productId && l.sellerId === offer.sellerId)) })) : [];
   const manual = body.customOffers ?? [];
   if (!Array.isArray(manual) || manual.length > 30) throw new HttpError(400, 'Máximo 30 ofertas manuales');
   const approved = new Set<Offer>();
@@ -276,9 +278,11 @@ export async function compareProduct(body: unknown, ebay: Provider = offline, al
   if (!isRecord(body) || !isRecord(body.product)) throw new HttpError(400, 'Producto inválido');
   const p = body.product;
   const title = p.title || p.gtin || p.mpn || (p.url && 'Producto por URL');
+  if (p.url !== undefined && !isString(p.url, 2000)) throw new HttpError(400, 'URL inválida');
+  const url = p.url === undefined ? undefined : publicUrl(p.url);
   const input = { ...p, title, lineId: 'single-1', selected: true, locked: false, quantity: p.quantity ?? 1,
-    marketplaceId: p.marketplaceId ?? 'aliexpress', productId: p.productId ?? 'custom-product',
-    url: p.url ?? 'https://www.aliexpress.com/' };
+    marketplaceId: p.marketplaceId ?? (url ? marketplaceForUrl(new URL(url)) : 'reference'),
+    productId: p.productId ?? 'custom-product', url: url ?? 'https://example.invalid/referencia' };
   const { label, snapshot, offersByLine, marketplaces, result } = await analyze({
     ...body, snapshot: { lines: [input], capturedAt: body.asOf },
   }, ebay, ali);

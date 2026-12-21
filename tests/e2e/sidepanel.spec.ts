@@ -88,6 +88,27 @@ test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) 
   await expect(page.getByRole('note')).toBeVisible();
 });
 
+test('un presupuesto parcial no se muestra como total de la tienda', async ({ page }) => {
+  // Escenario SINTÉTICO: dos vendedores en la misma tienda, solo uno con portes confirmados.
+  const snapshot = { lines: [
+    { lineId: '1', productId: '1', marketplaceId: 'aliexpress', title: 'SINTÉTICO A',
+      unitPriceCents: 1000, shippingCents: 0, quantity: 1, url: 'https://example.invalid/a' },
+    { lineId: '2', productId: '2', marketplaceId: 'aliexpress', title: 'SINTÉTICO B',
+      unitPriceCents: 2000, quantity: 1, url: 'https://example.invalid/b' },
+  ] };
+  const response = await page.request.post(apiBase + '/api/analyze', { data: { demo: false, snapshot } });
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  expect(data.result.original.status).toBe('incomplete');
+  expect(data.result.original.quotes).toHaveLength(1);
+  await page.route(apiBase + '/api/analyze', route => route.fulfill({ json: data }));
+  await page.goto(panelUrl);
+  const store = page.locator('.store-head').filter({ hasText: 'AliExpress' });
+  await expect(store).toContainText('Total pendiente');
+  await expect(store).not.toContainText('10,00');
+  await expect(store).not.toContainText('Envío gratis');
+});
+
 test('sin servidor compara y recupera la API en la próxima búsqueda', async ({ page }) => {
   await page.route(apiBase + '/**', route => route.abort());
   await page.goto(panelUrl);
@@ -128,9 +149,29 @@ test('oferta manual solo gana con evidencia y costes completos', async ({ page }
   await manual.getByLabel(/Envío total/).fill('1');
   await manual.getByText('Guardar y recalcular').click();
   await expect(product.locator('.winner')).toContainText('9,99');
+  await expect(product.locator('.winner')).toContainText('example.org');
   await expect(product.getByText('Abrir opción')).toHaveAttribute('href','https://example.org/z');
   await manual.getByText('Quitar').click();
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+});
+
+test('una ficha de origen Amazon.es no se atribuye a AliExpress', async ({ page }) => {
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('https://www.amazon.es/dp/B000000000?tracking=remove');
+  await product.getByLabel('Nombre o modelo (no leemos la ficha)').fill('SINTÉTICO Z');
+  await product.getByText(/Identificación, variante/).click();
+  const referenceForm = product.locator(':scope > form');
+  await referenceForm.getByLabel(/Precio unitario/).fill('5');
+  await product.getByLabel(/Catálogo SINTÉTICO/).check();
+  const search = product.getByRole('button', { name: 'Buscar opción más barata' });
+  await search.click();
+  await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+  await referenceForm.getByLabel(/Envío total/).fill('1');
+  await search.click();
+  await expect(product.locator('.winner')).toContainText('Amazon.es');
+  await expect(product.locator('.winner')).toContainText('6,00');
+  await expect(product.getByText('Abrir opción')).toHaveAttribute('href', 'https://www.amazon.es/dp/B000000000');
 });
 
 test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
@@ -154,6 +195,7 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     await page.getByRole('tab', { name: /Productos/ }).click();
     const manual = page.locator('.line .manual').first();
     await manual.locator('summary').click();
+    await manual.getByLabel('Tienda').selectOption('amazon-es');
     await manual.getByLabel('URL de la oferta').fill('https://example.invalid/test');
     await manual.getByLabel('Título del anuncio').fill('Placa ESP32-DevKitC V4');
     await manual.getByLabel('Marca').fill('Espressif');
@@ -288,10 +330,10 @@ test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora
   expect(result.lines[1]!.unitPriceCents).toBeUndefined();
 });
 
-test('SINTÉTICO · captureProductOffer extrae JSON-LD EUR y descarta USD', async ({ page }) => {
-  await page.route('https://www.pccomponentes.com/sensor-bme280*', route => route.fulfill({
-    contentType: 'text/html; charset=utf-8',
-    body: `<!doctype html><html><head>
+test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {
+  await page.route('https://www.pccomponentes.com/sensor-bme280*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('caso');
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html><head>
       <script type="application/ld+json">${JSON.stringify({
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -302,27 +344,29 @@ test('SINTÉTICO · captureProductOffer extrae JSON-LD EUR y descarta USD', asyn
         offers: {
           '@type': 'Offer',
           price: '3.80',
-          priceCurrency: 'EUR',
+          priceCurrency: kind === 'USD' ? 'USD' : 'EUR',
           itemCondition: 'https://schema.org/NewCondition',
-          shippingDetails: { shippingRate: { value: '0', currency: 'EUR' } },
+          shippingDetails: { shippingRate: { value: '0', currency: kind === 'USD' ? 'USD' : 'EUR' },
+            ...(kind === 'ES' ? { shippingDestination: { addressCountry: 'ES' } } : {}) },
         },
       })}</script>
-    </head><body><h1>Sensor BME280</h1></body></html>`,
-  }));
-  await page.goto('https://www.pccomponentes.com/sensor-bme280?tracking=drop');
-  const res = await page.evaluate(captureProductOffer);
-  expect(res).toEqual({
-    kind: 'ok',
-    offer: {
-      marketplaceId: 'pccomponentes',
-      title: 'Sensor BME280 I2C 3.3V',
-      url: 'https://www.pccomponentes.com/sensor-bme280',
-      unitPriceCents: 380,
-      shippingCents: 0,
-      brand: 'Bosch',
-      mpn: 'BME280',
-      gtin: '4012345678901',
-      condition: 'new',
-    },
+    </head><body><h1>Sensor BME280</h1></body></html>` });
   });
+  for (const kind of ['ES', 'sin-destino', 'USD']) {
+    await page.goto('https://www.pccomponentes.com/sensor-bme280?caso=' + kind);
+    expect(await page.evaluate(captureProductOffer)).toEqual({
+      kind: 'ok',
+      offer: {
+        marketplaceId: 'pccomponentes',
+        title: 'Sensor BME280 I2C 3.3V',
+        url: 'https://www.pccomponentes.com/sensor-bme280',
+        ...(kind !== 'USD' ? { unitPriceCents: 380 } : {}),
+        ...(kind === 'ES' ? { shippingCents: 0 } : {}),
+        brand: 'Bosch',
+        mpn: 'BME280',
+        gtin: '4012345678901',
+        condition: 'new',
+      },
+    });
+  }
 });

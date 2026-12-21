@@ -27,6 +27,18 @@ export function listingUrl(raw: string): string | undefined {
   return u.origin + u.pathname;
 }
 
+/** Etiqueta una ficha por su dominio; no identifica ni verifica un anuncio. */
+export function marketplaceForUrl(url: URL): string {
+  const host = url.hostname.replace(/\.$/, '');
+  const domains = [
+    ['aliexpress.com', 'aliexpress'], ['amazon.es', 'amazon-es'],
+    ['ebay.es', 'ebay-es'], ['pccomponentes.com', 'pccomponentes'],
+  ] as const;
+  for (const [domain, id] of domains) if (host === domain || host.endsWith('.' + domain)) return id;
+  const name = host.replace(/^www\./, '');
+  return name.includes('.') && name.length <= 50 ? name : 'other';
+}
+
 /** Excluir también los marcadores de demo de las listas de compra. */
 export function productLink(raw: string): string | undefined {
   const url = listingUrl(raw);

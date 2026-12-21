@@ -178,6 +178,7 @@ export async function optimize(snapshot: CartSnapshot, offersByLine: Readonly<Re
         cached.set(key, quote);
         return quote;
       } }));
+    const indexByPlan = new Map(plans.map((plan, index) => [plan, index] as const));
     const ranked = [...plans].sort(compare);
     const shortlist = [...new Set([plans.find(p => p.id === originalId)!, ranked[0]!,
       ranked.find(p => p.selections.every(s => s.offer.marketplaceId === 'aliexpress')),
@@ -185,8 +186,8 @@ export async function optimize(snapshot: CartSnapshot, offersByLine: Readonly<Re
     // Todas las cestas que dependan del proveedor quedan incompletas si no se pudieron cotizar.
     for (const plan of shortlist) {
       if (!groupOrders(plan.selections, options).some(g => providers.some(p => p.marketplaceId === g.selections[0]!.offer.marketplaceId))) continue;
-      const evaluated = await evaluatePlan(snapshot, plan.selections, constraints, { ...options, quoteProviders: providers });
-      Object.assign(plan, evaluated);
+      // La evaluación reemplaza la provisional: una cotización incompleta ya no tiene total.
+      plans[indexByPlan.get(plan)!] = await evaluatePlan(snapshot, plan.selections, constraints, { ...options, quoteProviders: providers });
     }
   }
   const coverage: PurchasePlan['coverage'] = { aliexpress: 'not-queried', 'amazon-es': 'not-queried', ...options.coverage };
