@@ -138,6 +138,41 @@ describe('API de demostración (SINTÉTICO)', () => {
     expect(res.result.original.coverage['pccomponentes']).toBe('manual');
   });
 
+  it.each([
+    ['https://www.amazon.es/dp/B000000000', 'amazon-es'],
+    ['https://www.ebay.es/itm/123', 'ebay-es'],
+    ['https://www.pccomponentes.com/ejemplo', 'pccomponentes'],
+    ['https://es.aliexpress.com/item/123.html', 'aliexpress'],
+    ['https://www.tienda.example/ficha', 'tienda.example'],
+  ])('compareProduct conserva la tienda de la referencia %s (SINTÉTICO)', async (url, marketplaceId) => {
+    const res = await compareProduct({ demo: false, product: {
+      title: 'SINTÉTICO Z', url: url + '?tracking=eliminar', unitPriceCents: 500, shippingCents: 100,
+    } });
+    expect(res.line).toMatchObject({ marketplaceId, url });
+    expect(res.cheapest).toMatchObject({ totalCents: 600, offer: { marketplaceId, url } });
+  });
+
+  it('un precio de partida sin enlace no se atribuye a AliExpress (SINTÉTICO)', async () => {
+    const res = await compareProduct({ demo: false, product: {
+      title: 'SINTÉTICO Z', unitPriceCents: 500, shippingCents: 0,
+    } });
+    expect(res.cheapest).toMatchObject({ totalCents: 500, offer: { marketplaceId: 'reference', url: 'https://example.invalid/referencia' } });
+  });
+
+  it('conserva una tienda indicada explícitamente por el cliente (SINTÉTICO)', async () => {
+    const product = { title: 'SINTÉTICO Z', marketplaceId: 'amazon-es', unitPriceCents: 500, shippingCents: 0 };
+    const res = await compareProduct({ demo: false, product });
+    expect(res.cheapest).toMatchObject({ totalCents: 500, offer: { marketplaceId: 'amazon-es' } });
+  });
+
+  it('activar el catálogo de demo no rellena los portes de una referencia manual', async () => {
+    const product = { title: 'SINTÉTICO Z', marketplaceId: 'amazon-es', url: 'https://www.amazon.es/dp/B000000000', unitPriceCents: 500 };
+    const { cheapest, result } = await compareProduct({ demo: true, product });
+    expect(cheapest).toBeNull();
+    expect(result.original.status).toBe('incomplete');
+    expect(result.original.totalCents).toBeUndefined();
+  });
+
   it('compareProduct no inventa un total barato si faltan precio o envío', async () => {
     const res = await compareProduct({
       product: { title: 'Producto único sin catálogo' },

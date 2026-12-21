@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Offer } from '@cp/core';
 import { Icon } from './Icon';
 import { DEMO_LINES } from '../../../api/src/catalog';
-import { affiliateNotice, listingUrl, productLink, promotionLink } from '../../../api/src/winners';
+import { affiliateNotice, listingUrl, marketplaceForUrl, productLink, promotionLink } from '../../../api/src/winners';
 import { api, type CompareProductRequest, type CompareProductResponse, type ManualOffer } from './api';
 import { COVERAGE_LABELS, MATCH_LABELS, money, shippingLabel, storeName } from './format';
 import type { OfferCaptureResponse } from '../shared/messages';
@@ -107,14 +107,14 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
         const url = new URL(field(f,'url'));
         if (!listingUrl(url.href)) throw new Error('Pega el enlace HTTPS de una ficha de producto.');
         const shipFrom = field(f,'origin');
-        change([...offers, { ...identity(f), marketplaceId: field(f,'store') || url.hostname, title: field(f,'title'),
+        change([...offers, { ...identity(f), marketplaceId: field(f,'store') || marketplaceForUrl(url), title: field(f,'title'),
           url: url.origin + url.pathname, ...(shipFrom ? { shipFrom } : {}), conditions: f.has('prime') ? ['amazon-prime'] : [] }]);
         event.currentTarget.reset(); setError(''); setCaptured('');
       } catch (e) { setError((e as Error).message); }
       event.currentTarget.closest('details')?.scrollIntoView({ block: 'start' });
     }}>
-      <label>Tienda<select name="store"><option value="amazon-es">Amazon.es</option><option value="pccomponentes">PcComponentes</option>
-        <option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option><option value="">Otra (dominio del enlace)</option></select></label>
+      <label>Tienda<select name="store"><option value="">Detectar por el enlace</option><option value="amazon-es">Amazon.es</option>
+        <option value="pccomponentes">PcComponentes</option><option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option></select></label>
       <label>URL de la oferta<input type="url" required name="url" placeholder="https://" /></label>
       <label>Título del anuncio<input required name="title" /></label>
       <Fields />

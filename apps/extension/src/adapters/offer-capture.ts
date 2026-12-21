@@ -86,14 +86,21 @@ export function captureProductOffer(): OfferCaptureResult {
     const rawOffers = Array.isArray(obj.offers) ? (obj.offers.length === 1 ? obj.offers[0] : undefined) : obj.offers;
     if (rawOffers && typeof rawOffers === 'object') {
       const o = rawOffers as Record<string, unknown>;
-      if (o['@type'] === 'AggregateOffer' || /(?:OutOfStock|SoldOut|Discontinued)$/i.test(String(o.availability))) return;
+      const types = Array.isArray(o['@type']) ? o['@type'] : [o['@type']];
+      if (types.some(t => typeof t === 'string' && /(?:^|[\/#:])AggregateOffer$/.test(t)) ||
+          /(?:OutOfStock|SoldOut|Discontinued)$/i.test(String(o.availability))) return;
       unitPriceCents = parseEurAmount(o.price, o.priceCurrency);
       if (!condition) condition = parseCondition(o.itemCondition);
       const sd = Array.isArray(o.shippingDetails) ? (o.shippingDetails.length === 1 ? o.shippingDetails[0] : undefined) : o.shippingDetails;
       if (shippingCents === undefined && sd && typeof sd === 'object') {
-        const rate = (sd as Record<string, unknown>).shippingRate as Record<string, unknown> | undefined;
-        const destination = (sd as Record<string, unknown>).shippingDestination as Record<string, unknown> | undefined;
-        if (rate && (!destination || destination.addressCountry === 'ES')) shippingCents = parseEurAmount(rate.value, rate.currency);
+        const details = sd as Record<string, unknown>;
+        const rate = details.shippingRate as Record<string, unknown> | undefined;
+        const destination = details.shippingDestination as Record<string, unknown> | undefined;
+        // No extrapolar a España tarifas sin destino o para una región/código postal concreto.
+        if (rate && (details.doesNotShip === undefined || details.doesNotShip === false) &&
+            destination?.addressCountry === 'ES' && Object.keys(destination).every(k => ['@id', '@type', 'addressCountry'].includes(k))) {
+          shippingCents = parseEurAmount(rate.value, rate.currency);
+        }
       }
     }
   };
