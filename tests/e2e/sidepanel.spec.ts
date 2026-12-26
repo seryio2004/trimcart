@@ -150,6 +150,11 @@ test('URL individual necesita una referencia y la oferta manual detecta la tiend
   await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
   await expect(manual.getByText(/La tienda seleccionada no coincide/)).toBeVisible();
   await manual.getByLabel('Tienda').selectOption('');
+  await manual.getByLabel('Variante').fill('voltaje=3 V;voltage=5 V');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.getByText('La variante contiene datos contradictorios. Revisa las opciones.')).toBeVisible();
+  await expect(manual.locator('.saved')).toHaveCount(0);
+  await manual.getByLabel('Variante').fill('voltaje=5 V;voltage=5000 mV');
   await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
   await expect(manual.locator('.saved')).toContainText('eBay.es');
 });

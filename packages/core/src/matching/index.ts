@@ -31,8 +31,25 @@ function validGtin(value: string): boolean {
   const sum = data.reduce((total, digit, i) => total + Number(digit) * (i % 2 === 0 ? 3 : 1), 0);
   return (10 - sum % 10) % 10 === Number(digits.at(-1));
 }
-function attributes(variant: Record<string, string>): Map<string, string> {
-  return new Map(Object.entries(variant).map(([key, value]) => [normalizeText(key), normalizeAttribute(value)]));
+// Solo alias inequívocos de atributos explícitos. Las categorías de tienda
+// y los nombres de productos nunca sirven como identidad ni clasificación fiscal.
+const VARIANT_KEY_ALIASES = new Map([
+  ['colour', 'color'], ['voltaje', 'voltage'],
+  ['longitud', 'length'], ['ancho', 'width'], ['altura', 'height'],
+]);
+export function normalizeVariantKey(text: string): string {
+  const key = normalizeText(text);
+  return VARIANT_KEY_ALIASES.get(key) ?? key;
+}
+function attributes(variant: Record<string, string>) {
+  const values = new Map<string, string>();
+  const conflicts = new Set<string>();
+  for (const [rawKey, rawValue] of Object.entries(variant)) {
+    const key = normalizeVariantKey(rawKey), value = normalizeAttribute(rawValue);
+    if (values.has(key) && values.get(key) !== value) conflicts.add(key);
+    values.set(key, value);
+  }
+  return { values, conflicts };
 }
 export function matchOffer(line: CartLine, offer: Offer, requirements: MatchRequirements = {}): MatchResult {
   const rejected: string[] = [], missing: string[] = [];
@@ -53,10 +70,13 @@ export function matchOffer(line: CartLine, offer: Offer, requirements: MatchRequ
   const a = models(line.title), b = models(offer.title);
   if (a.length && b.length && !a.some(model => b.includes(model))) rejected.push('Familia incompatible ESP32/ESP8266');
   const expected = attributes(line.variant), candidate = attributes(offer.variant);
-  const critical = new Set([...expected.keys(), ...(requirements.criticalAttributes ?? []).map(normalizeText)]);
+  const conflicts = new Set([...expected.conflicts, ...candidate.conflicts]);
+  for (const key of conflicts) missing.push(`Atributo contradictorio: ${key}`);
+  const critical = new Set([...expected.values.keys(), ...(requirements.criticalAttributes ?? []).map(normalizeVariantKey)]);
   for (const key of critical) {
-    if (!expected.get(key) || !candidate.get(key)) missing.push(`Atributo crítico ausente: ${key}`);
-    else if (expected.get(key) !== candidate.get(key)) rejected.push(`Variante incompatible: ${key}`);
+    if (conflicts.has(key)) continue;
+    if (!expected.values.get(key) || !candidate.values.get(key)) missing.push(`Atributo crítico ausente: ${key}`);
+    else if (expected.values.get(key) !== candidate.values.get(key)) rejected.push(`Variante incompatible: ${key}`);
   }
   if (offer.packSize === undefined || requirements.packSize === undefined) missing.push('Pack sin confirmar');
   else if (!Number.isSafeInteger(offer.packSize) || offer.packSize <= 0 || offer.packSize !== requirements.packSize) rejected.push('Pack incompatible');

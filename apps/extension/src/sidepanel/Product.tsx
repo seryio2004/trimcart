@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Offer } from '@cp/core';
+import { normalizeAttribute, normalizeVariantKey, type Offer } from '@cp/core';
 import { Icon } from './Icon';
 import { DEMO_LINES } from '../../../api/src/catalog';
 import { affiliateNotice, listingUrl, productLink, promotionLink } from '../../../api/src/winners';
@@ -26,9 +26,14 @@ function shopForHost(host: string) {
 function identity(form: FormData) {
   const pack = field(form, 'pack');
   const condition = field(form, 'condition') as ManualOffer['condition'];
-  const variant = Object.fromEntries(field(form, 'variant').split(';').filter(Boolean).map(pair => {
-    const [key, value] = pair.split('=');
-    if (!key?.trim() || !value?.trim()) throw new Error('Usa el formato color=rojo; talla=M');
+  const seen = new Map<string, string>();
+  const variant = Object.fromEntries(field(form, 'variant').split(';').filter(pair => pair.trim()).map(pair => {
+    const [key, value, ...rest] = pair.split('=');
+    if (!key?.trim() || !value?.trim() || rest.length) throw new Error('Usa el formato color=rojo; talla=M');
+    const normalizedKey = normalizeVariantKey(key), normalizedValue = normalizeAttribute(value);
+    if (seen.has(normalizedKey) && seen.get(normalizedKey) !== normalizedValue)
+      throw new Error('La variante contiene datos contradictorios. Revisa las opciones.');
+    seen.set(normalizedKey, normalizedValue);
     return [key.trim(), value.trim()];
   }));
   return {
