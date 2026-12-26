@@ -1,0 +1,63 @@
+# TrimCart — ensayo de cotizaciones reales de importación en AliExpress
+
+**Fecha:** 26/12/2026 · sesión autenticada del operador, España peninsular, EUR. Ensayo de lectura de resumen antes de pagar. No se realizó ningún pedido.
+
+## 1. Resultado
+
+**Se reprodujo dos veces un ahorro de 6,05 € en los gastos de importación cotizados para dos módulos anunciados como BME280 3,3 V sin soldar, al comparar dos unidades de un anuncio con una de cada uno de dos anuncios de vendedores diferentes.**
+
+La comparación más clara es **BB frente a AB**. El subtotal de mercancías y el envío coinciden exactamente, y la única diferencia de precio mostrada está en los gastos de importación:
+
+| Alternativa | Subtotal | Envío | Gastos de importación estimados | Total |
+|---|---:|---:|---:|---:|
+| BB: 2 unidades del anuncio B | 34,58 € | Gratis | 6,05 € | **40,63 €** |
+| AB: 1 unidad del anuncio A + 1 del B | 34,58 € | Gratis | 12,10 € | **46,68 €** |
+
+La diferencia es **6,05 €**, un 12,96 % del total AB. Este resultado es una prueba de cotización real, no una simulación ni un precio calculado desde la API. Demuestra que la plataforma cobra dos cargos estimados en la combinación de ofertas y solo uno al repetir una de ellas; **no** identifica dos números HS ni verifica la igualdad absoluta de fabricación de ambos módulos. No se debe presentar la diferencia como una validación de dos clasificaciones aduaneras legales distintas.
+
+## 2. Productos y condiciones
+
+| Referencia experimental | Anuncio directo | Vendedor | Variante seleccionada | 1 unidad | Precio por unidad en lote de dos observado |
+|---|---|---|---|---:|---:|
+| A | [1005008728942141](https://es.aliexpress.com/item/1005008728942141.html) | AEAK Store | BME280-3.3v | 14,19 € | 12,59 € |
+| B | [1005007306812689](https://es.aliexpress.com/item/1005007306812689.html) | NEVER GIVE UP Store | BME280 3.3V, sin soldar (distinto de la opción Solder) | 20,39 € | 17,29 € en la cesta |
+
+Ambos anuncios mostraban categoría comercial superior 502 en su título de página, modalidad Choice, gestión de envío por AliExpress, mismo plazo anunciado (4–11 de enero) y envío gratis para la variante de prueba. Imágenes de selección: placa morada de formato prácticamente idéntico con pines sueltos. En B se descartó expresamente la opción con pines soldados. No hay GTIN ni referencia única de fabricante de la placa; no se verificó la autenticidad del sensor físico ni el origen o régimen de la declaración real. La similitud anunciada es alta; la equivalencia física exacta sigue pendiente.
+
+**Corrección importante de identidad:** por defecto, ambos anuncios seleccionaban BMP280 3,3 V, no BME280; el método de afiliados devolvió aproximadamente 1,20 € para A, mientras que el BME280 3,3 V elegido costó 14,19 € en la página y cesta. No comparar el precio mínimo sin SKU. B no se devolvió en el API de afiliación en §7 de [CATEGORIAS-E-IDENTIDAD.md](CATEGORIAS-E-IDENTIDAD.md); en su página autenticada el encabezado del programa de afiliados indicaba que el anuncio no era elegible o no estaba disponible para la región en ese canal. Sin embargo, la ficha se abrió normalmente y se pudo añadir la variante comercial al carrito. La ausencia en el API **no** implicaba que el producto hubiera sido retirado.
+
+## 3. Matriz de ensayos efectuados en orden
+
+Se midieron exclusivamente los conceptos visibles del recuadro Resumen en la pantalla `Confirma tu pedido`. Se cambiaron cantidades y selecciones únicamente de dos líneas nuevas de prueba. Los artículos previos permanecieron sin seleccionar, no se escribieron códigos promocionales ni se cambiaron domicilio, logística u otros datos de la cuenta.
+
+| Orden | Composición | Subtotal | Envío | Gastos de importación estimados | Total |
+|---:|---|---:|---:|---:|---:|
+| 1 | A | 14,19 € | Gratis | 6,05 € | 20,24 € |
+| 2 | AA | 25,18 € | Gratis | 6,06 € | 31,24 € |
+| 3 | AB | 34,58 € | Gratis | 12,10 € | 46,68 € |
+| 4 | B | 20,39 € | Gratis | 6,05 € | 26,44 € |
+| 5 | BB | 34,58 € | Gratis | 6,05 € | 40,63 € |
+| 6 | AA (repetición) | 25,18 € | Gratis | 6,06 € | 31,24 € |
+| 7 | AB (repetición) | 34,58 € | Gratis | 12,10 € | 46,68 € |
+
+No se mostró una línea separada de descuento de arancel ni se introdujo cupón manual; los subtotales ya reflejaban el precio por cantidad cuando aplicaba. Todos los totales cuadran con la suma observada. AA y AB fueron idénticos al repetirlos en la misma sesión. BB se midió una sola vez. La diferencia de 0,01 € entre A y AA debe preservarse; es compatible con redondeos, pero no se dispone del cálculo interno. La variación de precio unitario por cantidad impide atribuir todo el diferencial AB→AA a fiscalidad: 15,44 € de ahorro total, de los que 9,40 € son de subtotal y 6,04 € de gastos de importación. Por eso BB versus AB es el contraste preferente, con subtotal y envío exactamente iguales.
+
+## 4. Qué explicó la propia plataforma
+
+Se abrió el icono de información junto al recuadro de gastos. El texto explica que la tramitación de mercancías de fuera de la UE se cobra una vez por categoría de producto, identificada con código HS, más el IVA aplicable. Extracto breve de la interfaz: «Se cobra una vez por categoría de producto (código HS), más el IVA aplicable.» También indica que para pedidos elegibles la tarifa fija de arancel es 3 € por tipo distinto, y varias unidades del mismo artículo cuentan como un tipo. El texto es una explicación general, no expone el HS concreto de A ni B. El importe de 6,05 € es aritméticamente compatible con (3+2) × 1,21.
+
+Con la documentación primaria [AEAT sobre comercio electrónico desde julio de 2026](https://sede.agenciatributaria.gob.es/Sede/en_gb/aduanas/novedades/2026/abril/30/novedades-comercio-electronico-1-julio.html), [Comisión Europea, Access2Markets](https://trade.ec.europa.eu/access-to-markets/en/news/eu-applies-eu3-customs-duty-item-low-value-e-commerce-consignments) y [acuerdo logístico de AliExpress, anexo §1.14](https://cdn.contract.alibaba.com/terms/b_platform_service_agreement/20240710161002714/20240710161002714.html), una línea declarada no depende únicamente de HS: importan descripción, origen y envío real. Incluso igual servicio/plazo/porte mostrado no garantiza una declaración o paquete común.
+
+## 5. Evidencia y límites de la conclusión
+
+- **Verificado:** dos cotizaciones de importación diferentes y repetibles para el mismo conjunto de unidades de producto anunciado (AA/BB vs AB), a igualdad de subtotal y envío en BB/AB. La diferencia de 6,05 € es el valor de uso demostrado para el comprador que compara estas ofertas, siempre sujeto a que la variante coincida con su necesidad.
+- **Verificado por inspección:** los anuncios A y B son multivariante; la opción por defecto era BMP280; se seleccionó BME280 3,3 V en ambos. Las fichas se anuncian bajo la misma categoría comercial superior; ésta por sí sola no predice la agrupación de cargos.
+- **Sin demostrar:** que dos ofertas de un mismo producto tengan distinto número HS/NC/TARIC ni que la diferencia provenga exclusivamente de ese código. Aunque el origen anunciado y la logística sean similares, hay diferentes vendedores y no se conoce el envío/agrupación efectiva. La identidad física de los módulos no se certificó. No se obtuvo una pareja de anuncios del mismo vendedor con identidad inequívoca que permita aislar esa variable. Se priorizó respetar la disponibilidad del operador y no se extendió el ensayo.
+- **Próxima comprobación ideal:** A/C del mismo vendedor y variante, misma logística/origen documentados, comparando AA, AC, CC con repeticiones. Para afirmar cambio de clasificación fiscal exigir código y línea en documentos aduaneros legítimos de ambos anuncios, no una deducción por el precio final.
+- **Para TrimCart:** incorporar cotizaciones observadas con subtotales, descuentos, transporte, importación y total explícitos, contexto de destino/variante/fecha y controles repetidos. Etiquetarlas como ahorro de cotización, no como ahorro garantizado ni clasificación fiscal. El buscador de afiliados sigue sin aportar los códigos necesarios. Nunca manipular ni inducir declaraciones aduaneras incorrectas.
+
+Este ensayo es una segunda medición independiente en tiempo y más controlada de la pauta histórica [T2/T3 del 14/12/2026](https://github.com/seryio2004/trimcart/blob/main/docs/discovery.md#8-primer-ensayo-empírico-real-en-checkout-esaliexpresscom-2026-12-14); no se presupone que los importes de diciembre sean permanentes. Para la demo se puede citar el ahorro real de cotización aquí medido y la necesidad de validar la variante, sin afirmar una doble clasificación no probada.
+
+## 6. Registro de seguridad y reproducibilidad
+
+La primera visita sin identificar no mostraba importación cuantificada en la cesta (14,19 €, porte gratis); solicitar el desglose exigía identificarse. El usuario resolvió la comprobación de la plataforma e inició sesión directamente. No se recogieron ni compartieron credenciales, domicilios, identificadores de sesión, pagos ni capturas completas del checkout; esta tabla es la transcripción del recuadro Resumen de las siete lecturas, no una captura redaccionada. No se pulsó Realizar pedido, ni se cambió método de pago o datos de cuenta. Se retiraron únicamente las dos líneas temporales. Antes y después del ensayo, la cabecera de la cesta mostraba **13 artículos y 0 seleccionados**. Las preexistentes no se modificaron. No hubo compra.
