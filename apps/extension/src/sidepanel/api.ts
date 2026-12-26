@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { analyze, compareProduct, type AliQueryStatus } from '../../../api/src/comparison';
 import type { ManualTotal } from '../../../api/src/manual-total';
 import type { AliBatchSummary } from '../../../api/src/ali-batches';
@@ -76,14 +77,14 @@ async function call<T>(base: string, path: string, init?: RequestInit): Promise<
   try {
     res = await fetch(`${base.replace(/\/$/, '')}${path}`, { ...init, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15_000) });
   } catch {
-    throw new ApiError('No se puede conectar con el servidor local.', true);
+    throw new ApiError(t('No se puede conectar con el servidor local.'), true);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(typeof body?.error === 'string' ? body.error : `Error ${res.status}`, res.status >= 500);
   const compatible = path === '/health' || path === '/api/clear-optimized-cart' ? body?.ok === true :
     body?.result?.original?.coverage && Array.isArray(body.result.plans) && Array.isArray(body.result.evaluatedPlans) &&
     (path === '/api/analyze' ? body.snapshot && body.offersByLine && Array.isArray(body.marketplaces) : Array.isArray(body.offers));
-  if (!compatible) throw new ApiError('El servidor local devolvió una respuesta incompatible.', true);
+  if (!compatible) throw new ApiError(t('El servidor local devolvió una respuesta incompatible.'), true);
   return body as T;
 }
 
@@ -115,7 +116,7 @@ export const api = {
     const body = { snapshot: { ...snapshot, lines }, constraints, customOffers, demo, manualTotal, priorityLineId,
       ...(base && !demo ? { aliBatch: true } : {}), ...(aliBatchId ? { aliBatchId } : {}) };
     if (aliBatchId) {
-      if (!base) return Promise.reject(new ApiError('El servidor de la tanda no está conectado.', true));
+      if (!base) return Promise.reject(new ApiError(t('El servidor de la tanda no está conectado.'), true));
       // Una continuación nunca puede degradarse a un cálculo local ni perder en silencio su contexto.
       return post<AnalyzeResponse>(base, '/api/analyze', body).then(data => ({ ...data, offline: false }));
     }

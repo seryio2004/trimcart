@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>TrimCart · Imágenes de lanzamiento</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    body { font-variant-numeric: tabular-nums }
+    main { display: none; position: relative; overflow: hidden; isolation: isolate; background: var(--paper) }
+    main:target { display: block }
+    .dark { background: #092f2b; color: var(--paper) }
+    .dark em { color: var(--mint) }
+    .brand { letter-spacing: .07em; font-size: 24px }
+    .brand img { width: 1.55em; height: auto }
+    .label { font-size: 13px; font-weight: 780; letter-spacing: .07em; text-transform: uppercase; color: var(--green) }
+    .dark .label { color: #b6dcd0 }
+    .disc { position: absolute; z-index: -1; aspect-ratio: 1; background: var(--mint); border-radius: 50% }
+    .disc:before { content: ""; position: absolute; inset: -14px; border: 2px dashed #91e8c19c; border-radius: 50% }
+    .disc img { position: absolute; width: 126%; left: -12%; top: -12%; filter: drop-shadow(0 14px 6px #051e2144) }
+    .og { width: 1200px; height: 630px; padding: 48px 56px }
+    .og .brand { font-size: 29px }
+    .og h1 { font-size: 82px; margin: 24px 0 32px; line-height: .96; letter-spacing: -.05em }
+    .og h1 b { color: var(--lemon); font-weight: 800 }
+    .og h1 em { font-size: 54px; letter-spacing: -.03em; word-spacing: .07em }
+    .og .label { font-size: 19px }
+    .og .disc { width: 368px; right: 76px; top: 98px }
+    .price { display: flex; align-items: center; gap: 16px; width: fit-content; margin-top: 14px; border-radius: 50px; background: var(--lemon); color: var(--ink); padding: 13px 26px; font: 800 37px/1.2 Bricolage, sans-serif; letter-spacing: -.045em }
+    .price small { font: 700 22px/1.2 "DM Sans", sans-serif; letter-spacing: -.025em }
+    .tech { position: absolute; right: 50px; bottom: 36px; border: 1.5px solid #769690; padding: 8px 20px; font-size: 19px; font-weight: 700; border-radius: 50px }
+    .perforation { position: absolute; overflow: visible; left: 0; bottom: 5%; width: 100%; height: 105px; stroke: var(--mint); stroke-width: 2; stroke-dasharray: 9 10; z-index: -2; opacity: .7 }
+
+    .hero { width: 800px; height: 340px; padding: 32px 36px }
+    .hero .brand { font-size: 22px; letter-spacing: -.04em }
+    .hero h1 { font-size: 58px; margin: 21px 0; line-height: 1.02 }
+    .hero h1 em { font-size: 1.04em }
+    .hero .disc { width: 150px; left: 339px; top: 86px; background: #dceddf }
+    .hero .disc:before { border-color: #5b8075; inset: -8px; border-width: 1px }
+    .hero .disc img { width: 126%; left: -15%; filter: drop-shadow(0 10px 4px #163c302b) }
+    .hero .intro-line { font-size: 16px; font-weight: 560; line-height: 1.35; color: var(--body) }
+    .hero .label { margin-top: 18px; font-size: 11px }
+    .receipt { background: white; color: var(--ink); position: relative; border-radius: 12px 12px 0 0; filter: drop-shadow(0 8px 12px #041e2621) }
+    .receipt:after { content: ""; position: absolute; inset: calc(100% - .5px) 0 auto; height: 9px; background: conic-gradient(from 135deg at 50% 0, transparent 90deg, white 0) 0 0 / 14px 100% repeat-x }
+    .panel { position: absolute; right: 34px; top: 24px; width: 256px; padding: 16px; font-size: 12px }
+    .panel header { display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 800; letter-spacing: -.04em }
+    .panel header img { width: 22px }
+    .panel header small { margin-left: auto; font-size: 10px; font-weight: 650; color: var(--green); letter-spacing: 0 }
+    .summary { border-radius: 9px; padding: 10px; margin: 12px 0; font-size: 11px }
+    .pair { display: flex; justify-content: space-between; align-items: baseline }
+    .summary .pair:nth-child(2) { font: 740 23px/1.4 Bricolage, sans-serif; letter-spacing: -.03em }
+    .summary .pair:last-child { padding-top: 6px; margin-top: 5px; border-top: 1px solid #ffffff42; color: var(--mint); font-weight: 700; font-size: 13px }
+    .panel h3 { margin: 0 0 4px; font: 770 15px Bricolage, sans-serif; letter-spacing: -.02em }
+    .panel > .pair { line-height: 1.7 }
+    .panel footer { margin-top: 8px; padding-top: 7px; border-top: 1px dashed #b6c4ca; font-weight: 580; color: var(--body); text-align: center; font-size: 11px }
+
+    .customs { width: 800px; height: 320px; padding: 26px 34px }
+    .customs header { display: flex; justify-content: space-between; align-items: center }
+    .customs header h2 { font-size: 28px }
+    .customs .label { font-size: 11px }
+    .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin: 19px 0 28px }
+    .comparison .receipt { padding: 16px 20px 12px; font-size: 14px }
+    .comparison h3 { margin: 0 0 4px; font: 760 18px Bricolage, sans-serif; letter-spacing: -.02em }
+    .comparison .pair:last-child { border-top: 1px dashed #8ca49b; padding-top: 5px; margin-top: 6px; align-items: center; font-weight: 680 }
+    .comparison .pair strong { font: 800 32px/1.15 Bricolage, sans-serif; letter-spacing: -.045em }
+    .comparison .pair span { background: var(--lemon); font-size: 16px; padding: 2px 10px; border-radius: 24px; font-weight: 800 }
+    .comparison .pair span + strong { color: var(--green) }
+    .guard { display: flex; gap: 15px; align-items: center; font-size: 14px; font-weight: 600 }
+    .guard code { color: var(--mint); font-weight: 700 }
+    .guard small { margin-left: auto; color: #c5dbd3 }
+  </style>
+</head>
+<body>
+  <main id="og-trimcart" class="og dark">
+    <div class="brand"><img src="../assets/trimcart-logo.svg" alt="">TRIMCART</div>
+    <h1>Mismo subtotal.<br><b>6,05 €</b> menos.<br><em>Compara antes de pagar.</em></h1>
+    <p class="label">2 × BME280 · Cotización manual · 26/12/2026</p>
+    <p class="price">46,68 € → 40,63 € <small>· en AliExpress España</small></p>
+    <svg class="perforation" viewBox="0 0 1200 100"><path d="M-20 62 C370 136 660 80 930 -78"/></svg>
+    <div class="disc"><img class="mascot" alt=""></div>
+    <div class="tech">Chrome MV3 · MCP · MIT</div>
+  </main>
+
+  <main id="og-trimcart-en" lang="en" class="og dark">
+    <div class="brand"><img src="../assets/trimcart-logo.svg" alt="">TRIMCART</div>
+    <h1>Same subtotal.<br><b>€6.05</b> less.<br><em>Compare before you pay.</em></h1>
+    <p class="label">2 × BME280 · Manual quote, 26 Dec 2026</p>
+    <p class="price">€46.68 → €40.63 <small>· AliExpress Spain</small></p>
+    <svg class="perforation" viewBox="0 0 1200 100"><path d="M-20 62 C370 136 660 80 930 -78"/></svg>
+    <div class="disc"><img class="mascot" alt=""></div>
+    <div class="tech">Chrome MV3 · MCP · MIT</div>
+  </main>
+
+  <main id="readme-hero" class="hero">
+    <div class="brand"><img src="../assets/trimcart-logo.svg" alt="">TrimCart</div>
+    <h1>Tu carrito,<br><em>por menos.</em></h1>
+    <p class="intro-line">Dos módulos BME280 en AliExpress.<br>6,05 € menos en un mismo anuncio.</p>
+    <p class="label">Cotización manual · España · 26/12/2026</p>
+    <div class="disc"><img class="mascot" alt=""></div>
+    <aside class="panel receipt">
+      <header><img src="../assets/trimcart-logo.svg" alt="">TrimCart<small>Checkout</small></header>
+      <div class="summary dark">
+        <div class="pair">2 vendedores<span>Mismo anuncio</span></div>
+        <div class="pair">46,68 €<span>→</span><b>40,63 €</b></div>
+        <div class="pair">Diferencia<b>6,05 €</b></div>
+      </div>
+      <h3>Desglose</h3>
+      <div class="pair">Productos<b>34,58 € → 34,58 €</b></div>
+      <div class="pair">Envío<b>Gratis → Gratis</b></div>
+      <div class="pair">Importación<b>12,10 € → 6,05 €</b></div>
+      <footer>Panel ilustrado · Nivel fiscal C</footer>
+    </aside>
+  </main>
+  <main id="readme-hero-en" lang="en" class="hero">
+    <div class="brand"><img src="../assets/trimcart-logo.svg" alt="">TrimCart</div>
+    <h1>Your cart,<br><em>for less.</em></h1>
+    <p class="intro-line">Two BME280 modules on AliExpress.<br>€6.05 less from a single listing.</p>
+    <p class="label">Manual quote · Spain · 26 Dec 2026</p>
+    <div class="disc"><img class="mascot" alt=""></div>
+    <aside class="panel receipt">
+      <header><img src="../assets/trimcart-logo.svg" alt="">TrimCart<small>Checkout</small></header>
+      <div class="summary dark">
+        <div class="pair">2 sellers<span>Same listing</span></div>
+        <div class="pair">€46.68<span>→</span><b>€40.63</b></div>
+        <div class="pair">Difference<b>€6.05</b></div>
+      </div>
+      <h3>Breakdown</h3>
+      <div class="pair">Products<b>€34.58 → €34.58</b></div>
+      <div class="pair">Shipping<b>Free → Free</b></div>
+      <div class="pair">Import<b>€12.10 → €6.05</b></div>
+      <footer>Illustrated panel · Tax level C</footer>
+    </aside>
+  </main>
+
+  <main id="readme-customs" class="customs dark">
+    <header><h2>2 × BME280 <em>en AliExpress</em></h2><p class="label">Cotización manual · España · 26/12/2026</p></header>
+    <div class="comparison">
+      <section class="receipt">
+        <h3>2 vendedores</h3>
+        <div class="pair">Productos<b>34,58 €</b></div>
+        <div class="pair">Envío<b>Gratis</b></div>
+        <div class="pair">Importación<b>12,10 €</b></div>
+        <div class="pair">Total<strong>46,68 €</strong></div>
+      </section>
+      <section class="receipt">
+        <h3>Mismo anuncio</h3>
+        <div class="pair">Productos<b>34,58 €</b></div>
+        <div class="pair">Envío<b>Gratis</b></div>
+        <div class="pair">Importación<b>6,05 €</b></div>
+        <div class="pair">Total<span>−6,05 €</span><strong>40,63 €</strong></div>
+      </section>
+    </div>
+    <div class="guard">Control de variantes <code>DHT22 ≠ DHT11</code><code>5 V ≠ 3.3 V</code><small>Totales observados · Nivel fiscal C</small></div>
+  </main>
+  <main id="readme-customs-en" lang="en" class="customs dark">
+    <header><h2>2 × BME280 <em>on AliExpress</em></h2><p class="label">Manual quote · Spain · 26 Dec 2026</p></header>
+    <div class="comparison">
+      <section class="receipt">
+        <h3>2 sellers</h3>
+        <div class="pair">Products<b>€34.58</b></div>
+        <div class="pair">Shipping<b>Free</b></div>
+        <div class="pair">Import<b>€12.10</b></div>
+        <div class="pair">Total<strong>€46.68</strong></div>
+      </section>
+      <section class="receipt">
+        <h3>Same listing</h3>
+        <div class="pair">Products<b>€34.58</b></div>
+        <div class="pair">Shipping<b>Free</b></div>
+        <div class="pair">Import<b>€6.05</b></div>
+        <div class="pair">Total<span>−€6.05</span><strong>€40.63</strong></div>
+      </section>
+    </div>
+    <div class="guard">Variant checks <code>DHT22 ≠ DHT11</code><code>5 V ≠ 3.3 V</code><small>Observed totals · Tax level C</small></div>
+  </main>
+</body>
+</html>

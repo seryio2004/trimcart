@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>TrimCart</title>
+  <rect width="64" height="64" rx="13" fill="#087a5c"/>
+  <path fill="#fffdf5" d="M6 8h8c3 0 4.5 1.2 5.2 4L21 20h23.5L34 44h-6.5c-3.2 0-5-1.5-5.9-4.5L14 16H6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z"/>
+  <path fill="#ffda44" d="M50 16h7c2 0 3.3 1.7 2.7 3.7L54 37c-.8 2.2-2.5 3-4.7 3H39.5Z"/>
+  <g fill="#092f2b"><rect x="24" y="24" width="4" height="10" rx="1.5"/><rect x="32" y="24" width="4" height="10" rx="1.5"/></g>
+  <g fill="#fffdf5"><circle cx="24" cy="52" r="4.6"/><circle cx="44" cy="52" r="4.6"/></g>
+</svg>

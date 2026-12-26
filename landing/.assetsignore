@@ -1,0 +1,10 @@
+# Archivos que no se publican en la web.
+.*
+wrangler.jsonc
+scripts
+trimcart-logo-proof.png
+assets/cesta.webp
+assets/tijeras.webp
+assets/prod-*
+assets/readme-*
+assets/trimcart-logo-512.png

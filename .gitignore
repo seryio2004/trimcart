@@ -6,6 +6,12 @@ playwright-report/
 test-results/
 .env*
 .orquestador/
-landing/
+.wrangler/
+landing/trimcart-logo-proof.png
+landing/assets/cesta.webp
+landing/assets/tijeras.webp
+landing/assets/prod-*
+landing/assets/readme-*
+landing/assets/trimcart-logo-512.png
 video/
 trailer/

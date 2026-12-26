@@ -324,3 +324,38 @@ Verificación final de esta entrega: lint, typecheck, 154 pruebas Vitest, build 
 - Panel: **Buscar siguiente tanda** revalida bajo nuevo gesto la página de carrito (huella y líneas comerciales completas) antes de consultar; ante cambio o lectura fallida borra contexto y pide optimizar de nuevo. Se muestran cobertura, errores, pendientes y consultas de esta tanda. El temporizador solo habilita el control tras pausa y avisa de caducidad; no consulta en segundo plano. Los errores concretos pueden reintentarse reiniciando tanda mediante acción explícita. El puente MCP comparte candidatos acumulados y cobertura, sin exponer el token de continuación, con caducidad acotada a la primera tanda.
 - Pruebas integral: `npm run typecheck && npm run lint && npm test && npm run build && npm run package` verdes (212 Vitest: 113 core, 55 API, 21 extensión, 20 MCP, 3 worker). Chromium 16/17 E2E pasan, incluido el caso de 17 líneas que confirma recaptura y ausencia de peticiones automáticas incluso si cambia cantidad conservando huella. Único bloqueo del perfil MV3 por `socket() failed: Operation not permitted` en nube; sin modificar prueba, pendiente del CI. Contrato `types.ts` y manifiesto intactos.
 - No se hicieron nuevas consultas reales ni se utilizó el PC apagado/servidor sin ruta. Paso pendiente de campo: cesta auténtica con extensión actualizada, API autorizada, tandas explícitas, evidencia exacta y A/B/A vinculada. No se reivindica ahorro automático nuevo ni códigos HS; nivel fiscal C.
+
+**2026-12-26 (gemini + claude) — claves de API y meta de 100 estrellas.**
+- Aclarado en `README.md` (commit `a885b8b`, en `origin/main`) y al pie de `landing/index.html`: Solo navegador no necesita claves; la búsqueda automática en AliExpress/eBay requiere hoy claves propias y API local. Con 100 estrellas se planteará publicar en Chrome Web Store y alojar la API.
+- Landing de prueba y puente de subida activos en la red privada como unidades de usuario temporales `trimcart-landing` y `trimcart-bridge`; no sobreviven a un reinicio.
+
+**2026-12-26 (claude) — landing en inglés y español, y despliegue en Cloudflare (sin commit).**
+- `landing/index.html` en inglés (portada) y `landing/es/index.html` en español, con selector, `hreflang`, tarjeta social propia y `demos.js` común. Los cambios de contenido hay que hacerlos en ambos HTML. `landing/` deja de estar ignorada en Git, salvo los recursos sin uso.
+- `.github/workflows/deploy-landing.yml`: comprueba las dos versiones y publica desde `main` el Worker `trimcart-landing` en `trimcart.continuousdisintegration.com` (`landing/wrangler.jsonc`). Requiere los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
+- `verificar.mjs` en verde en 6 tamaños por idioma; `wrangler deploy --dry-run` y `wrangler dev` correctos. Sin despliegue real todavía. Tráiler v2 recibido (SHA256 comprobado) e instalado: inglés en la portada, español en `/es/`. Los másteres 1080p siguen en el portátil; el borrador v1 está en `trailer/salida/v1-borrador/`.
+
+**2026-12-26 (claude) — logotipo e iconos nuevos (sin commit).**
+- Carrito con la cara de la mascota y el trozo recortado en amarillo limón. Versión aparte ajustada a la rejilla de píxeles para 16 px. Todo sale de `landing/scripts/generar-iconos.mjs`: SVG, `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` y los tres iconos de la extensión. Regeneradas las tarjetas sociales y las imágenes del README. Los tráileres conservan el logotipo anterior.
+
+**2026-12-26 (claude) — README en inglés (sin commit).** `README.md` pasa a inglés y el español queda en `README.es.md`; los cambios de contenido van en ambos. Imágenes propias por idioma (`docs/trimcart-*-en.png`) y enlaces de la landing ajustados a cada versión.
+
+**2026-12-26 (claude) — extensión en español e inglés (sin commit).** `apps/extension/src/i18n.ts` usa el texto español como clave tipada: una cadena sin traducción no compila. `public/_locales/{en,es,ca}` traduce nombre, descripción y botón, y fija el idioma del panel (`ca` usa los textos en español). Motor, API y MCP siguen emitiendo español; el panel traduce sus motivos y etiquetas. Pruebas unitarias y E2E en ambos idiomas.
+
+**2026-12-26 (claude) — tráileres sin el reto (sin commit).** Sustituidos en la landing por la versión con logotipo nuevo, sin menciones al reto y con «202 tests» (SHA256 comprobado). Los anteriores quedan en `trailer/salida/v2-reto/` y los másteres 1080p en el portátil.
+
+**2026-12-26 (claude) — PR #5 integrado en `main` (`a499512` + `3a0c78b`).** Su E2E de captura fallaba, también en CI, porque los enlaces de tienda sin protocolo se resolvían contra la página actual; ahora se usa AliExpress como base. Los textos nuevos del panel están traducidos y sus secciones del README, en ambos idiomas. El resto del trabajo local sigue sin commit.
+
+**2026-12-26 (claude) — PR #6 integrado en `main` (`9a2f924`).** Textos nuevos del panel y del README traducidos; el resto del trabajo local sigue sin commit.
+
+**2026-12-26 (claude) — tráiler v3 encargado al portátil.** Guion nuevo ajustado a las pruebas: cotización manual BB/AB (6,05 €), candidato real de 0,77 € que era un DHT11 y no el DHT22 pedido, panel actual y flujo con agente. Fuera «−38 %», «1 tasa» y el reparto por cargos. Voces EN regrabadas (ElevenLabs). Pendiente de render, revisión e instalación en la landing.
+
+**2026-12-26 (claude) — PR #7 integrado en `main`.** Textos nuevos del panel y del README traducidos; el resto del trabajo local sigue sin commit.
+
+**2026-12-26 (claude) — web, imágenes y lanzamiento alineados con las pruebas (sin commit).**
+- Landing ES/EN, tarjetas sociales e imágenes del README usan el contraste del 26/12 (46,68 € frente a 40,63 €, 6,05 € en importación), indicado como cotización manual. Retirados «−38 %», «una tasa menos» y el reparto por cargos. Añadidos el caso real DHT11/DHT22 y el límite de la búsqueda automática; la demo MCP muestra `review_catalog_candidate`.
+- `docs/LAUNCH-X.md` reescrito como lanzamiento propio en inglés y español (todos los mensajes ≤ 280 caracteres). Sin menciones al reto.
+- Pendiente: instalar el tráiler v3, hacer commit y push, y desplegar en `trimcart.continuousdisintegration.com`.
+
+**2026-12-26 (claude) — PR #8 integrado en `main` (`e7629f3`).** Textos nuevos del panel y del README traducidos. Se mantiene el `LAUNCH-X.md` reescrito. El resto del trabajo local sigue sin commit.
+
+**2026-12-26 (claude) — tráiler v3 instalado y todo el trabajo local subido a `main`.** SHA256 comprobado y las siete escenas revisadas en ambos idiomas (ES 73,3 s, EN 86,7 s). El push activa el despliegue de `landing/`; requiere los secretos de Cloudflare en GitHub.

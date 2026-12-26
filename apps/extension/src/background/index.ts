@@ -1,5 +1,6 @@
 import { ALIEXPRESS_SELECTORS, captureAliExpressCart, captureCart, FIXTURE_SELECTORS, pageKind } from '../adapters/cart-capture';
 import { captureProductOffer } from '../adapters/offer-capture';
+import { t } from '../i18n';
 import { isRequest, toSnapshot, type CaptureResponse, type OfferCaptureResponse } from '../shared/messages';
 
 // El gesto abre el panel y deja un aviso efímero, sin almacenar los productos.
@@ -32,8 +33,8 @@ async function capture(): Promise<CaptureResponse> {
     if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
     if (result.kind === 'incomplete') {
       const detail = result.issue === 'quantity' && Number.isInteger(result.row) && result.row! >= 1 && result.row! <= 50
-        ? `No se pudo leer una cantidad válida en la línea ${result.row}.`
-        : result.issue === 'no-rows' ? 'Todavía no se encontraron líneas comerciales en la cesta.' : undefined;
+        ? t('No se pudo leer una cantidad válida en la línea {0}.', result.row!)
+        : result.issue === 'no-rows' ? t('Todavía no se encontraron líneas comerciales en la cesta.') : undefined;
       return { ok: false, reason: 'incomplete', ...(detail ? { detail } : {}) };
     }
     if (result.kind === 'empty' || result.kind === 'too-large') return { ok: false, reason: result.kind };

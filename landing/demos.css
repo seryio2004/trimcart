@@ -1,0 +1,276 @@
+/* Each scene has its own responsive coordinate space. The static markup is the final frame. */
+.stage {
+  --ink-ui: #152938;
+  --muted: #526576;
+  --line: #dce4e8;
+  --accent: #066c5e;
+  --tint: #e6f6f0;
+  --shadow: 0 2px 6px #19332c0d, 0 14px 36px -8px #18352e2b, 0 40px 70px -32px #253c3333;
+  position: relative; isolation: isolate; container-type: inline-size;
+  font: 14px/1.4 "DM Sans", sans-serif; color: var(--ink-ui); font-variant-numeric: tabular-nums;
+}
+.stage {
+  & button { font-weight: 650 }
+  & svg { width: 1.28em; height: 1.28em }
+  & .cursor {
+    position: absolute; z-index: 3; left: 0; top: 0; width: 24px; height: 28px;
+    pointer-events: none; opacity: 0; transform-origin: 0 0;
+    filter: drop-shadow(0 2px 2px #101e2480);
+  }
+  & .shop, & .listing {
+    position: absolute; background: white; box-shadow: var(--shadow);
+    border-radius: 1.3em; overflow: hidden; color: #242326; font-size: clamp(13px, 2.25cqi, 16px);
+  }
+  & .chrome, & .terminal-top { display: flex; align-items: center; gap: 1.25em; padding: 0 1.3em; height: 3.25em }
+  & .chrome { background: #e9ebec; font-size: .88em }
+  & .chrome i, & .terminal-top i {
+    width: .72em; height: .72em; border-radius: 50%; background: #fc6c5e;
+    box-shadow: 1.12em 0 #fabe3b, 2.24em 0 #38c650; margin-right: 2.24em;
+  }
+  & .chrome span { background: white; color: #4a5154; padding: .3em .95em; border-radius: 1.2em; white-space: nowrap }
+  & .photo { flex: none; aspect-ratio: 1; width: 4.1em; border-radius: .65em; border: 1px solid #e3e6e4 }
+  & .panel {
+    position: absolute; background: #fff; padding: 1.35em;
+    border-radius: 1.2em; font-size: clamp(12px, 2.28cqi, 16.5px);
+  }
+  & .panel-head, & .trigger, & .totals, & .audit div, & .audit b, & .review b,
+  & .source, & .quote { display: flex; align-items: center }
+  & .panel-head { font-size: 1.45em; font-weight: 800; letter-spacing: -.035em; gap: .36em; margin-bottom: .85em }
+  & .panel-head img { width: 1.45em; height: 1.45em; border-radius: .36em }
+  & .panel-head span {
+    font-size: .52em; margin-left: auto; font-weight: 680; text-transform: uppercase;
+    color: var(--muted); letter-spacing: .045em;
+  }
+  & .trigger {
+    background: var(--accent); color: white; border-radius: .65em; min-height: 3em;
+    justify-content: center; gap: .5em; padding: .6em .7em; width: 100%; line-height: 1.3;
+  }
+  & .trigger:hover { background: #05574d }
+  & .amount, & .reels { display: inline-flex; align-items: baseline; white-space: pre }
+  & .digit { overflow: hidden; height: 1.25em; line-height: 1.25; display: inline-block; vertical-align: top }
+  & .rail, & .rail span { display: block }
+  & .reels { user-select: none }
+  & .static-amount { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  & .ticket::after, & .customs-ticket::after {
+    content: ""; position: absolute; inset: calc(100% - 1px) 0 auto; height: .7em;
+    background: conic-gradient(from 135deg at 50% 0, transparent 90deg, white 0) 0 0 / 1.25em 100% repeat-x;
+  }
+  & .barcode {
+    width: 60%; height: 1.45em; margin: 0 auto; color: #273f44;
+    background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px,currentColor 7px 11px,transparent 11px 15px,currentColor 15px 16px,transparent 16px 18px,currentColor 18px 21px,transparent 21px 22px,currentColor 22px 23px,transparent 23px 26px,currentColor 26px 28px,transparent 28px 29px);
+  }
+  & .before { opacity: 0; position: absolute; inset: 0 }
+}
+.hero-demo {
+  width: 100%; padding-top: 3%; z-index: 1;
+  & .replay { position: relative; left: 22%; margin: 18px auto 0 }
+  & .photo { display: grid; place-items: center; background: #f5f6f7; color: var(--muted) }
+  & .photo svg { width: 1.7em; height: 1.7em }
+  & .photo.vendor {
+    color: var(--ink); background: #dceddf; font: 760 1.45em Bricolage, sans-serif; width: 2.82em;
+  }
+  & .photo.vendor-b { background: #fff3bd }
+  & .shop {
+    width: 81%; left: 3%; top: 4%; padding-bottom: .85em;
+    transform: rotate(-5deg); transform-origin: 32% 45%;
+  }
+  & .store {
+    display: flex; align-items: baseline; gap: .7em; margin: 0 1.45em; padding-block: 1.3em .85em;
+    color: #51555a; font-size: .93em; border-bottom: 1px solid #e8e8e8;
+  }
+  & .store b { color: #df162c; font: 800 1.65em/1 Bricolage, sans-serif; letter-spacing: -.04em }
+  & .basket { font-weight: 750; margin: .65em 1em .2em; font-size: 1.38em; letter-spacing: -.03em }
+  & .item { display: flex; align-items: center; gap: .85em; font-size: .98em; font-weight: 600; margin-left: 1.34em; padding: .87em 0 }
+  & .item + .item { border-top: 1px solid #eee }
+  & .item small { display: block; color: #5b6268; font-weight: 450; margin: .12em 0 }
+  & .item b { font-size: 1.06em }
+  & .ticket {
+    position: relative; width: 56%; margin-left: auto; padding-bottom: 1.1em; border-radius: 1.25em 1.25em 0 0;
+    filter: drop-shadow(-6px 6px 10px #14352b16) drop-shadow(0 22px 24px #172f2726);
+  }
+  & .summary { border-radius: 1em; background: #093e3c; color: #fff; padding: 1.12em 1.15em .9em; margin: .9em 0 1.24em }
+  & .totals { justify-content: space-between; align-items: flex-end; color: #c3ded9; font-size: .88em }
+  & .totals b { color: white; font-size: 1.93em; line-height: 1.25; display: flex; align-items: center; letter-spacing: -.035em; margin-top: .13em; font-weight: 500; height: 1.6em }
+  & .totals div:last-child { text-align: right }
+  & .totals .amount { font-size: 2.46em; height: 1.25em; font-weight: 740; justify-content: flex-end; white-space: pre; letter-spacing: -.025em }
+  & .totals svg { margin-bottom: .62em; width: 1.5em; height: 1.5em }
+  & .saved { position: relative; border-top: 1px solid #ffffff47; color: #89f0cc; margin-top: .8em; font-weight: 550 }
+  & .saved span { display: flex; align-items: center; gap: .5em; padding-top: .75em; line-height: 1.45em }
+  & .saved b { margin-left: auto; font-size: 1.15em; letter-spacing: -.015em }
+  & .saved .before { color: #c3ded9; font-size: .94em }
+  & .audit b, & .review b { gap: .4em; font-size: 1.06em; margin-bottom: .36em; letter-spacing: -.014em }
+  & .audit svg, & .review b { color: var(--accent) }
+  & .audit div { justify-content: space-between; margin-top: .32em; color: var(--muted); font-size: .95em }
+  & .audit strong { color: var(--ink-ui); font-weight: 650 }
+  & .review { position: relative; margin: 1em 0; padding: 1em 0 0; border-top: 1px dashed #b6c4ca; font-size: .95em; color: var(--muted) }
+  & .review b { margin-bottom: .15em }
+  & .review .before { top: 1em }
+  & .review .before b { color: var(--ink-ui) }
+  & .fiscal { padding: .95em 0; border-top: 1px dashed #b6c4ca; font-size: .83em; text-align: center; color: var(--muted) }
+  & .seal {
+    position: absolute; top: -4%; right: 53.1%; width: 16%; aspect-ratio: 1;
+    filter: drop-shadow(0 5px 3px #58421424); transform: rotate(-12deg); pointer-events: none;
+  }
+  & .seal div {
+    height: 100%; display: flex; align-items: center; justify-content: center; padding-right: .04em;
+    color: #222b18; font: 800 3.9cqi/1 Bricolage, sans-serif; letter-spacing: -.04em;
+    background: var(--lemon); clip-path: polygon(100% 50%,93.33% 57.64%,96.98% 67.1%,88.11% 72%,88.3% 82.14%,78.28% 83.71%,75% 93.3%,65.05% 91.35%,58.68% 99.24%,50% 94%,41.32% 99.24%,34.95% 91.35%,25% 93.3%,21.72% 83.71%,11.7% 82.14%,11.89% 72%,3.02% 67.1%,6.67% 57.64%,0% 50%,6.67% 42.36%,3.02% 32.9%,11.89% 28%,11.7% 17.86%,21.72% 16.29%,25% 6.7%,34.95% 8.65%,41.32% 0.76%,50% 6%,58.68% 0.76%,65.05% 8.65%,75% 6.7%,78.28% 16.29%,88.3% 17.86%,88.11% 28%,96.98% 32.9%,93.33% 42.36%);
+  }
+  & .seal span { font-size: .65em }
+}
+.capture-demo {
+  align-self: end; width: 100%; aspect-ratio: 1.29;
+  & .listing { left: -28%; padding: 0 0 6em 28%; min-height: 120%; width: 114%; top: 0 }
+  & .chrome { margin-left: -24em; padding-left: 24em }
+  & .merchant { margin: 1.25em 0 1.2em; font-size: 1.16em; font-weight: 800; color: #a24000; letter-spacing: -.03em }
+  & .photo svg { width: 100%; height: 100%; transform: rotate(-8deg) }
+  & .photo { background: #f3f6f5; width: 34%; max-width: 11em; margin: 0 0 1.3em }
+  & .listing b { font-size: 1.25em }
+  & .listing small { display: block; font-size: .95em; color: #57615c; margin-top: .3em }
+  & .listing strong { display: block; font-size: 2em; margin-top: .4em }
+  & .form { top: 8%; right: 5%; width: 55%; box-shadow: var(--shadow) }
+  & [data-target="capture"] { border: 1px solid var(--accent); background: white; color: var(--accent) }
+  & [data-target="capture"]:hover { background: var(--tint) }
+  & .fields { display: grid; grid-template-columns: 1.3fr 1fr; gap: .85em; margin-top: 1em; font-size: .93em; font-weight: 550 }
+  & .fields b { display: block; margin-top: .3em; padding: .6em; border: 1px solid #83939f; border-radius: .55em; font-weight: 500 }
+  & .fields span { display: block }
+  & .source { color: var(--accent); font-weight: 600; margin: 1em 0; gap: .4em; font-size: .9em }
+  & .quote { background: var(--tint); justify-content: space-between; padding: .7em .8em; border-radius: .7em; margin-top: .85em; color: var(--accent); font-weight: 600 }
+  & .amount { font-size: 1.5em }
+}
+.customs-demo {
+  width: 87%; justify-self: end; margin-right: 3%; color: var(--ink);
+  & .dispatch, & .customs-ticket { font-size: clamp(14px, 3.4cqi, 18px) }
+  & .dispatch {
+    background: var(--lemon); padding: 1.4em 1.5em 3em; border-radius: 1em;
+    box-shadow: var(--shadow);
+  }
+  & .dispatch-head, & .manifest, & .charges div, & .surcharge {
+    display: flex; align-items: center; gap: .55em;
+  }
+  & .dispatch-head { font: 760 1.35em/1.2 Bricolage, sans-serif; letter-spacing: -.03em }
+  & .routes {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: .25em;
+    margin-top: 1.1em; padding: 5px; background: #fff8da; border-radius: .85em;
+  }
+  & button {
+    min-height: 46px; border-radius: .65em; color: var(--ink); font-size: .87em;
+    padding: .5em; letter-spacing: -.015em; text-wrap: balance; line-height: 1.25;
+  }
+  & button:hover { background: #ffea86 }
+  & button[aria-pressed="true"] { color: white; background: var(--ink) }
+  & button:focus-visible { outline-offset: 0 }
+  & .customs-ticket {
+    position: relative; margin: -1.65em auto 0; width: 90%; padding: 1.4em 1.6em 1.1em;
+    background: white; filter: drop-shadow(0 3px 4px #14352b14) drop-shadow(0 20px 14px #14352b1c);
+  }
+  & .customs-ticket::before {
+    content: ""; position: absolute; inset: 0 0 auto; height: .4em;
+    background: repeating-linear-gradient(-55deg, var(--green) 0 .65em, white .65em 1.2em, #df5539 1.2em 1.85em, white 1.85em 2.4em);
+  }
+  & .manifest { font-weight: 720; border-bottom: 1px dashed #93a6a0; padding-bottom: .85em; margin-bottom: .4em }
+  & .barcode { width: 21%; margin: 0 0 0 auto }
+  & .origin { color: var(--green); font-size: .8em; letter-spacing: .075em }
+  & h3 { margin-top: .8em; font-size: 1.2em }
+  & .charges { margin: .6em 0 .9em; border-top: 1px dashed #93a6a0; padding-top: .65em; color: var(--body) }
+  & .charges div { gap: .25em; padding-block: .16em }
+  & .charges span { margin-left: auto; font-size: .8em }
+  & .charges b { margin-left: auto }
+  & .charges b { color: var(--ink); min-width: 2em; text-align: right }
+  & .surcharge {
+    justify-content: space-between; padding: .65em .95em; background: var(--ink); color: white;
+    border-radius: .65em; font-weight: 650;
+  }
+  & .surcharge strong { color: var(--lemon); font: 800 2.1em/1.15 Bricolage, sans-serif; letter-spacing: -.04em }
+  & .route-note { margin-top: .9em; min-height: 4.2em; text-align: center; text-wrap: balance; color: var(--body); font-size: .88em }
+}
+@container (max-width: 415px) {
+  .customs-demo {
+    & .dispatch { padding: 1em .85em 2.6em }
+    & .routes { margin-top: .8em }
+    & .customs-ticket { width: 95%; padding-inline: 1em }
+    & .dispatch-head { font-size: 1.23em }
+    & button { font-size: clamp(11px, 3.8cqi, 14px) }
+    & .manifest { font-size: .93em }
+    & .route-note { min-height: 5.6em }
+  }
+}
+.terminal {
+  margin-left: 8%; background: #101b24; color: #d9e7ea; border-radius: 16px;
+  box-shadow: 0 28px 54px -12px #051b1bb3, 0 0 0 1px #ffffff18;
+  & .terminal-top {
+    background: #20303c; height: 3.5em; border-radius: 16px 16px 0 0; font-size: clamp(13px, 2.6cqi, 17px);
+  }
+  & .terminal-top span { margin-left: auto; color: var(--mint); font-size: .9em }
+  & .session { padding: 1.8em; font: 500 clamp(13px, 2.7cqi, 18px)/1.6 ui-monospace, monospace }
+  & .prompt { padding: .8em 1em; background: #223543; border-radius: 5px; margin-bottom: 1.6em }
+  & .call { display: flex; font-weight: 650 }
+  & .call span, & .return:first-child { color: #7de6c6 }
+  & .call::before { content: ""; width: .62em; height: .62em; background: #7de6c6; border-radius: 50%; margin: .45em .8em 0 0 }
+  & .output { padding: .4em 0 0 1.35em; color: #b7c8d1 }
+  & .return { display: flex; align-items: center; gap: .45em; margin-top: .4em }
+  & .return span { margin-right: auto; color: white }
+  & .return svg { width: 1em; height: 1em }
+  & .return:has(b) { border-top: 1px dashed #50606c; margin-top: 1.35em; padding-top: .95em; color: white }
+  & .return b { color: #7de6c6; margin-left: auto; font-size: 1.36em }
+  & .terminal-end { display: flex; align-items: center; justify-content: space-between; margin-top: 2em; font: 600 .85em/1.4 "DM Sans", sans-serif; color: #afc0cc }
+  & button { display: flex; align-items: center; gap: .5em; padding-block: .8em; color: var(--mint) }
+  & button:hover { text-decoration: underline }
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  .hero-demo .item, .hero-demo .store { font-size: 11.5px }
+  .hero-demo .chrome { font-size: 11px; gap: .85em; padding-inline: 1em }
+  .hero-demo .basket { font-size: 16px }
+  .hero-demo .seal { right: 53% }
+  .hero-demo { min-height: 448px }
+  .capture-demo { min-height: 424px }
+  .capture-demo .form { right: 2%; width: 59% }
+}
+@media (max-width: 900px) {
+  .stage { width: min(100%, 635px); margin-inline: auto }
+  .customs-demo { width: min(100%, 500px) }
+  .hero-demo { min-height: 455px }
+  .terminal { margin-inline: auto }
+  .capture-demo { min-height: 428px }
+}
+@media (max-width: 570px) {
+  .hero-demo {
+    & .replay { left: auto; margin: 20px 4% 0 auto }
+    & .ticket { width: min(310px, 84%); right: -2%; padding: 1.15em; font-size: 12.5px }
+    & .shop { left: -6%; top: 5%; padding-bottom: .5em }
+    & .store { padding-block: 1em; margin-left: .85em; font-size: .78em }
+    & .basket { margin-left: .75em; font-size: 1.12em }
+    & .item { margin-left: .8em; padding-block: .9em }
+    & .item > div:last-child { visibility: hidden }
+    & .seal { right: 79%; top: -4%; width: 73px }
+    & .seal div { font-size: 17px }
+    & .photo { width: min(14cqi, 58px) }
+  }
+  .capture-demo {
+    & .listing { inset: 0 auto auto -18%; padding: 0 0 8em 18%; width: 138%; min-height: 100% }
+    & .form { top: 22%; right: 0; width: 100%; font-size: 13px }
+    & .panel-head { margin-bottom: .6em }
+    & .chrome { display: none }
+    & .merchant, & .listing b, & .listing strong, & .listing small { margin-left: 105px }
+    & .merchant { margin-top: 1.5em; margin-bottom: .5em; font-size: 1em }
+    & .listing strong { margin-top: .16em; font-size: 1.4em }
+    & .listing small { display: none }
+    & .photo { width: 84px; position: absolute; top: 16px }
+  }
+  .terminal {
+    & .session { padding: 1.15em; font-size: clamp(11px, 3.72cqi, 14px) }
+    & .output { padding-left: 0 }
+  }
+  .capture-demo { min-height: 530px }
+  .hero-demo { min-height: 461px }
+  .hero-demo .store b { font-size: 1.24em }
+  .hero-demo .store span, .hero-demo .chrome span { display: none }
+}
+@media (max-width: 380px) {
+  .hero-demo .store b { font-size: 1.03em }
+  .hero-demo .ticket { width: 88%; font-size: 12px; padding: 1em; right: -4% }
+  .hero-demo .totals .amount { font-size: 2.13em }
+  .hero-demo .shop { left: -9% }
+  .hero-demo .seal { width: 64px }
+  .capture-demo .form { padding: 1em; font-size: 12px }
+}

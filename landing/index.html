@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrimCart — Your AliExpress cart, for less</title>
+  <meta name="description" content="Compare your AliExpress Spain basket with other offers, shipping included. Open-source Chrome extension with local calculations and an optional MCP server.">
+  <meta name="theme-color" content="#f8f6ee">
+  <link rel="canonical" href="https://trimcart.continuousdisintegration.com/">
+  <link rel="alternate" hreflang="en" href="https://trimcart.continuousdisintegration.com/">
+  <link rel="alternate" hreflang="es" href="https://trimcart.continuousdisintegration.com/es/">
+  <link rel="alternate" hreflang="x-default" href="https://trimcart.continuousdisintegration.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:locale:alternate" content="es_ES">
+  <meta property="og:site_name" content="TrimCart">
+  <meta property="og:url" content="https://trimcart.continuousdisintegration.com/">
+  <meta property="og:title" content="TrimCart — Your AliExpress cart, for less">
+  <meta property="og:description" content="Same subtotal, same shipping and €6.05 less in import charges in a real quote. Compare AliExpress Spain baskets before you pay, from Chrome or with your agent.">
+  <meta property="og:image" content="https://trimcart.continuousdisintegration.com/assets/og-trimcart-en.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="TrimCart. Manual quote on AliExpress Spain, 26 Dec 2026: two BME280 modules cost €46.68 from two sellers and €40.63 from a single listing.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="TrimCart — Your AliExpress cart, for less">
+  <meta name="twitter:description" content="Same subtotal, same shipping and €6.05 less in import charges in a real quote. Compare AliExpress Spain baskets before you pay, from Chrome or with your agent.">
+  <meta name="twitter:image" content="https://trimcart.continuousdisintegration.com/assets/og-trimcart-en.png">
+  <meta name="twitter:image:alt" content="TrimCart. Manual quote on AliExpress Spain, 26 Dec 2026: two BME280 modules cost €46.68 from two sellers and €40.63 from a single listing.">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="demos.css">
+  <script defer src="demos.js"></script>
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"TrimCart","applicationCategory":"ShoppingApplication","operatingSystem":"Chrome","license":"https://opensource.org/licenses/MIT","url":"https://github.com/seryio2004/trimcart"}
+  </script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="icons">
+    <defs>
+      <symbol id="cart" viewBox="0 0 24 24"><path d="M2 4h3l3 12h11l2-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></symbol>
+      <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 11.5l2.5 2.5 5-5"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M8 16 19 5M8 5h11v11"/></symbol>
+      <symbol id="receipt" viewBox="0 0 24 24"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 10h6m-6 4h4"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.6 6"/></symbol>
+      <symbol id="savings" viewBox="0 0 24 24"><path d="m3 6 7 7 4-4 7 8m-7 0h7v-7"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
+      <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+      <symbol id="pointer" viewBox="0 0 24 28"><path d="M1 1 3 23l5.8-5.6 4.8 9.2 4.9-2.6-4.9-9.2 8.3-1.2Z" fill="#121c1b" stroke="#fff" stroke-width="1.8"/></symbol>
+    </defs>
+  </svg>
+  <header class="mast wrap">
+    <a class="brand" href="#top"><img src="assets/trimcart-logo.svg" width="36" height="36" alt="">TrimCart</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#how-it-works">How it works</a>
+      <a href="#eu-fees">EU import fees</a>
+      <a href="#mcp">For agents</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Watch trailer</button>
+    <a class="repo" href="https://github.com/seryio2004/trimcart"><img src="assets/github.svg" width="20" height="20" alt=""> GitHub <svg><use href="#external"/></svg></a>
+    <a class="lang" href="es/" hreflang="es" lang="es" aria-label="ES · Español">ES</a>
+    <button class="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 8h20M2 16h20"/></svg></button>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div class="wrap spread">
+        <div class="intro">
+          <h1 id="headline">Your cart,<br><em>for less.</em></h1>
+          <p>TrimCart compares your <strong>AliExpress Spain</strong> basket with offers from other stores. Same products, shipping included, savings in plain sight.</p>
+          <div class="actions">
+            <a class="install" href="https://github.com/seryio2004/trimcart#install-the-extension"><img src="assets/chrome.svg" width="23" height="23" alt=""> Add to Chrome</a>
+            <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Watch trailer</button>
+          </div>
+          <small><svg><use href="#shield"/></svg> Free · Open source · No cookies</small>
+        </div>
+
+        <div class="stage hero-demo" data-demo="optimize" role="group" aria-label="Illustrated comparison of two real AliExpress Spain checkout quotes, made by hand on 26 Dec 2026">
+          <div class="shop">
+            <div class="chrome"><i></i><span>es.aliexpress.com</span></div>
+            <div class="store"><b>AliExpress</b> <span>Spain</span></div>
+            <div class="basket">Your basket (2)</div>
+            <div class="item"><div class="photo vendor">A</div><div>BME280 sensor<small>Seller A · qty 1</small><b>€14.19</b></div></div>
+            <div class="item"><div class="photo vendor vendor-b">B</div><div>BME280 sensor<small>Seller B · qty 1</small><b>€20.39</b></div></div>
+            <div class="item"><div class="photo"><svg aria-hidden="true"><use href="#box"/></svg></div><div>Shipping<small>To Spain</small><b>Free</b></div></div>
+            <div class="item"><div class="photo"><svg aria-hidden="true"><use href="#receipt"/></svg></div><div>Import charges<small>Estimated at checkout</small><b>€12.10</b></div></div>
+          </div>
+          <div class="panel ticket">
+            <div class="panel-head"><img src="assets/trimcart-logo.svg" width="30" height="30" alt="">TrimCart <span>Manual quote · 26 Dec 2026</span></div>
+            <button class="trigger" data-target="optimize"><svg><use href="#cart"/></svg>Compare quotes</button>
+            <div class="summary">
+              <div class="totals">
+                <div>2 sellers<b>€46.68</b></div><svg><use href="#arrow"/></svg>
+                <div>Same listing<b data-from="€46.68" class="amount">€40.63</b></div>
+              </div>
+              <div class="saved">
+                <span class="arrive"><svg><use href="#savings"/></svg>Difference <b>€6.05</b></span>
+                <span class="before" aria-hidden="true"><svg><use href="#receipt"/></svg>2 sensors · €12.10 import</span>
+              </div>
+            </div>
+            <div class="audit">
+              <b><svg><use href="#receipt"/></svg>Checkout breakdown</b>
+              <div>Products <strong class="audit-value">€34.58 → €34.58</strong></div>
+              <div>Shipping <strong class="audit-value">Free → Free</strong></div>
+              <div>Import <strong class="audit-value">€12.10 → €6.05</strong></div>
+            </div>
+            <div class="review">
+              <div class="before" aria-hidden="true"><b>Two different listings</b>One sensor from each seller</div>
+              <div class="arrive"><b><svg><use href="#check"/></svg>2 × BME280 from the same listing</b>Same subtotal and shipping. Import changes</div>
+            </div>
+            <div class="fiscal">Compared by hand, nothing bought · Tax level C</div>
+            <div class="barcode" aria-hidden="true"></div>
+          </div>
+          <div class="seal" aria-hidden="true"><div>−€6.05</div></div>
+          <svg class="cursor" aria-hidden="true"><use href="#pointer"/></svg>
+          <button class="replay" data-replay="optimize"><svg><use href="#refresh"/></svg>Replay demo</button>
+        </div>
+        <div class="cut" aria-hidden="true">
+          <svg viewBox="0 0 1000 140" preserveAspectRatio="none"><path d="M-20 33C138 36 238 97 430 73S776 18 1020 61"/></svg>
+          <img class="mascot" src="assets/mascot-snip.png" alt="" width="256" height="256">
+        </div>
+      </div>
+    </section>
+
+    <section class="capture" id="how-it-works">
+      <div class="wrap spread">
+        <div class="copy">
+          <h2>From the tab<br><em>to your basket.</em></h2>
+          <p>Spotted the same sensor for less? Open the product page and capture the offer in one click. TrimCart reads the public data in euros and fills in the form.</p>
+          <p>Check the variant and save. Your browser recalculates the total, no server needed. If shipping is missing, the offer stays pending.</p>
+          <p><strong>Cheaper isn’t always the same.</strong> In a real test, the catalogue found “our” sensor for €0.77. It was a DHT11, and we wanted a DHT22. <a class="inline" href="https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md">See the test (in Spanish)</a></p>
+          <div class="inspector">
+            <img class="mascot" src="assets/mascot-inspect.png" width="132" height="132" alt="" loading="lazy">
+            <div><h3>Variant inspector</h3>
+              <p>DHT22 ≠ DHT11<br>5 V ≠ 3.3 V<br>Missing shipping ≠ €0</p>
+            </div>
+          </div>
+          <button class="replay" data-replay="capture"><svg><use href="#refresh"/></svg>Replay capture</button>
+        </div>
+        <div class="stage capture-demo" data-demo="capture" role="group" aria-label="SYNTHETIC example of capturing an offer from PcComponentes">
+          <div class="listing">
+            <div class="chrome"><i></i><span>pccomponentes.com</span></div>
+            <div class="merchant">PcComponentes</div>
+            <div class="photo sensor" aria-hidden="true">
+              <svg viewBox="0 0 96 96">
+                <rect x="14" y="12" width="68" height="72" rx="8" fill="#087164" stroke="#092f2b"/>
+                <path d="M25 25v8h16m30-8v8H55M25 71v-8h16m30 8v-8H55" stroke="#91e8c1"/>
+                <g fill="#ffda44" stroke="#092f2b">
+                  <circle cx="25" cy="23" r="4"/><circle cx="71" cy="23" r="4"/>
+                  <circle cx="25" cy="73" r="4"/><circle cx="71" cy="73" r="4"/>
+                </g>
+                <rect x="32" y="29" width="32" height="30" rx="3" fill="#20303c" stroke="#122e26"/>
+                <rect x="38" y="35" width="20" height="18" rx="2" fill="#e2ece9" stroke="#fff"/>
+                <circle cx="43" cy="40" r="1.5" fill="#122e26"/>
+                <text x="48" y="75" text-anchor="middle" fill="#fff" stroke="none" font-size="8" font-weight="700">BME280</text>
+              </svg>
+            </div>
+            <b>BME280 sensor</b>
+            <small>Bosch · I2C · 3.3 V</small>
+            <strong>€3.80</strong><small>Free shipping</small>
+          </div>
+          <div class="panel form">
+            <div class="panel-head"><img src="assets/trimcart-logo.svg" width="30" height="30" alt="">TrimCart <span>SYNTHETIC</span></div>
+            <button class="trigger" data-target="capture">Capture offer from this tab</button>
+            <div class="fields">
+              <div>Store<b><span>PcComponentes</span></b></div>
+              <div>MPN<b><span>BME280</span></b></div>
+              <div>Price (€)<b><span>3.80</span></b></div>
+              <div>Shipping (€)<b><span>0.00</span></b></div>
+            </div>
+            <div class="source"><svg><use href="#check"/></svg>Page read · JSON-LD in EUR</div>
+            <button class="trigger" data-target="save">Save and recalculate</button>
+            <div class="quote"><span>Sensor with shipping</span><b data-from="€6.11" class="amount">€3.80</b></div>
+          </div>
+          <svg class="cursor" aria-hidden="true"><use href="#pointer"/></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="customs" id="eu-fees" aria-labelledby="customs-title">
+      <div class="wrap">
+        <div class="spread">
+          <div class="copy">
+            <div class="dateline"><svg aria-hidden="true"><use href="#box"/></svg>AliExpress Spain · EU customs</div>
+            <h2 id="customs-title">Same subtotal.<br><em>€6.05 less.</em></h2>
+            <p>Two BME280 modules went from <strong>€46.68 to €40.63</strong> by ordering both from the same listing.</p>
+            <p>We compared them by hand at checkout on 26 Dec 2026, without buying. The subtotal (€34.58) and free shipping were the same. <strong>The whole difference</strong> was in the estimated import charges.</p>
+          </div>
+
+          <div class="stage customs-demo" role="group" aria-label="Three real cases and one synthetic example shipped from the EU">
+            <div class="dispatch">
+              <div class="dispatch-head"><svg aria-hidden="true"><use href="#receipt"/></svg>Compare the receipts</div>
+              <div class="routes" role="group" aria-label="Choose a case" hidden>
+                <button aria-pressed="true" aria-controls="customs-ticket">2× BME280 · 2 sellers</button>
+                <button aria-pressed="false" aria-controls="customs-ticket">2× BME280 · same listing</button>
+                <button aria-pressed="false" aria-controls="customs-ticket">7-item basket</button>
+                <button aria-pressed="false" aria-controls="customs-ticket">From an EU warehouse</button>
+              </div>
+            </div>
+            <div class="customs-ticket" id="customs-ticket" aria-live="polite" aria-atomic="true">
+              <div class="manifest">
+                <span class="origin">MEASURED 26 DEC 2026</span>
+                <span class="barcode" aria-hidden="true"></span>
+              </div>
+              <h3>2× BME280 · 2 sellers</h3>
+              <div class="charges">
+                <div>Products <b>€34.58</b></div>
+                <div>Shipping <b>€0.00</b></div>
+                <div>Import <span>estimated</span><b>€12.10</b></div>
+              </div>
+              <div class="surcharge"><span>Total</span><strong>€46.68</strong></div>
+              <p class="route-note">One module from each seller, with free shipping. AliExpress shows a single import amount.</p>
+            </div>
+          </div>
+          <div class="copy">
+            <h3>What if it ships from a European warehouse?</h3>
+            <p>Check the origin and the total in the store. Fast delivery or a “.es” domain alone doesn’t confirm that the product is already in free circulation in the EU.</p>
+            <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md">See the checkout tests (in Spanish) <svg><use href="#external"/></svg></a>
+          </div>
+        </div>
+        <div class="customs-info">
+          <p><strong>Tax level C.</strong> TrimCart shows the import notices from your basket. Automatic customs calculation is turned off. You can confirm the store total with charges already included.</p>
+          <p><strong>How to read the receipts.</strong> Import is the total estimated amount shown by AliExpress. It doesn’t say how it’s calculated or which customs codes it uses. These quotes were made by hand and don’t guarantee the same result in another basket.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="agent" id="mcp">
+      <div class="wrap spread">
+        <div class="copy">
+          <h2>Agents look.<br><em>TrimCart checks.</em></h2>
+          <p>Connect Claude Desktop, Cursor or Claude Code to the local MCP server over <code>stdio</code>. With <code>--extension</code> you share the selected lines and candidates for five minutes.</p>
+          <p>With your permission, the agent looks at the product pages and reports what it sees. TrimCart checks that variant, pack, quantity and stock match. You have the last word.</p>
+          <a class="text-link" href="https://github.com/seryio2004/trimcart#mcp-with-the-chrome-bridge">Set up MCP <svg><use href="#external"/></svg></a>
+        </div>
+        <div class="stage terminal" data-demo="mcp" role="group" aria-label="Example of a simulated MCP response that rules out a candidate">
+          <div class="terminal-top"><i></i>Claude Code <span>MCP · stdio</span></div>
+          <div class="session">
+            <div class="prompt">Is this €0.77 candidate my DHT22?</div>
+            <div class="call"><span>trimcart.</span>review_catalog_candidate()</div>
+            <div class="output">
+              <div class="return"><svg><use href="#cross"/></svg> Ruled out</div>
+              <div class="return"><span>In your basket</span> DHT22</div>
+              <div class="return"><span>Candidate</span> DHT11</div>
+              <div class="return">Savings <b>not calculated</b></div>
+              <div class="return">Not replaced · Tax level C</div>
+            </div>
+            <div class="terminal-end">SYNTHETIC <button data-replay="mcp"><svg><use href="#refresh"/></svg>Replay</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="privacy" id="privacy">
+      <div class="wrap spread">
+        <div class="copy">
+          <h2>You decide<br><em>what you buy.</em></h2>
+          <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/privacy.md">Read the privacy policy (in Spanish) <svg><use href="#external"/></svg></a>
+        </div>
+        <div class="questions">
+          <details open><summary>What can the extension read?</summary>
+            <p>When you activate it, it reads products, prices and shipping from the active tab. Your basket stays untouched. TrimCart never reads cookies, passwords, addresses or payment details. It never buys for you either.</p>
+            <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/apps/extension/public/manifest.json">Check the Chrome permissions <svg><use href="#external"/></svg></a>
+          </details>
+          <details><summary>Which stores can I compare?</summary>
+            <p>Start with your AliExpress Spain cart and add offers from Amazon.es, eBay.es, PcComponentes or other stores in Browser-only mode (no server, no keys). For now, automatic search in the AliExpress and eBay catalogues does need your own API keys and the local API. If the repo reaches <strong>100 GitHub stars</strong>, I’ll consider publishing it on the Chrome Web Store and hosting the API on my server, so nobody has to apply for AliExpress API access.</p>
+          </details>
+          <details><summary>Which languages does it support?</summary>
+            <p>English and Spanish. The panel follows Chrome’s language and works with AliExpress Spain in euros. The panels on this page are illustrations.</p>
+          </details>
+          <details><summary>How are savings calculated?</summary>
+            <p>The engine compares the combinations it evaluates with the cost of your basket, including known shipping. It checks model, variant and quantity. Receipts marked as measured show specific cases. Synthetic examples use simulated data. Confirm the amounts in each store before paying.</p>
+            <p>Automatic catalogue search hasn’t yet proven a saving from start to finish. In the real test with 18 listings it didn’t confirm any equivalent alternative.</p>
+          </details>
+          <details><summary>How is it funded? Are there affiliate links?</summary>
+            <p>TrimCart is free and open source (MIT). If you choose an affiliate link, AliExpress may pay the project a commission. <strong>Your price doesn’t change.</strong> The panel labels those links and offers a direct option.</p>
+          </details>
+          <details><summary>What does “tax level C” mean?</summary>
+            <p>TrimCart shows the import notices that appear in your basket. Customs calculation is turned off. You can manually confirm a total that already includes those charges.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="closing" aria-labelledby="outro">
+      <div class="wrap">
+        <div>
+          <h2 id="outro">Trim your basket,<br><em>not your privacy.</em></h2>
+          <div class="actions">
+            <a class="install" href="https://github.com/seryio2004/trimcart#install-the-extension"><img src="assets/chrome.svg" width="23" height="23" alt="">Add to Chrome</a>
+            <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Watch trailer</button>
+            <a class="repo" href="https://github.com/seryio2004/trimcart"><img src="assets/github.svg" width="20" height="20" alt="">GitHub <svg><use href="#external"/></svg></a>
+          </div>
+          <p class="milestone"><strong>★ Goal: 100 GitHub stars.</strong> Browser-only mode needs no keys, but for now automatic search on AliExpress (and eBay) means applying for your own credentials and running the local API. If the repo reaches 100 ★, I’ll consider publishing TrimCart on the Chrome Web Store and hosting the API on my server, so nobody has to apply for AliExpress API access.</p>
+        </div>
+        <img class="mascot" src="assets/mascot-wave.png" width="350" height="350" alt="" loading="lazy">
+      </div>
+    </section>
+  </main>
+  <dialog id="trailer-modal" aria-labelledby="trailer-title">
+    <div class="player">
+      <div class="player-head">
+        <h2 id="trailer-title">TrimCart · Trailer</h2>
+        <button aria-label="Close trailer" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
+      </div>
+      <video controls playsinline preload="none" data-poster="assets/portada-x-en.jpg" data-src="assets/trimcart-trailer-en-720p.mp4" aria-label="TrimCart trailer"></video>
+      <p role="status" hidden>The trailer isn’t available yet. You can close this window and try the demo on the page.</p>
+    </div>
+  </dialog>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/trimcart-logo.svg" width="32" height="32" alt="">TrimCart</a>
+      <a href="es/" hreflang="es" lang="es">Español</a>
+      <a href="https://github.com/seryio2004/trimcart/blob/main/LICENSE">MIT licence</a>
+      <a href="https://github.com/seryio2004/trimcart">GitHub <svg><use href="#external"/></svg></a>
+      <a href="https://github.com/seryio2004/trimcart#install-the-extension">Install <svg><use href="#external"/></svg></a>
+    </div>
+  </footer>
+</body>
+</html>

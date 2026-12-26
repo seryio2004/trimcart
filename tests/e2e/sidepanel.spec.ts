@@ -282,7 +282,8 @@ test('URL individual necesita una referencia, la oferta manual detecta la tienda
 test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true, viewport: { width: 360, height: 800 },
-    args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist],
+    args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist, '--lang=es'],
+    env: { ...process.env, LANGUAGE: 'es' },
   });
   try {
     const calls: string[] = [];
@@ -620,4 +621,51 @@ test('SINTÉTICO · al revisar un anuncio se usa la ficha directa sin asumir por
   await expect(manual.getByLabel('Unidades por pack')).toHaveValue('');
   await expect(manual.getByLabel('Variante')).toHaveValue('');
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+});
+
+test.describe('en inglés', () => {
+  test.use({ locale: 'en-US' });
+  const spanish = /[¿¡ñ]|\b(?:envío|tienda|carrito|cesta|oferta|pendiente|producto|ahorro|precio|buscar|sin|para|con)\b/i;
+
+  test('SINTÉTICO · el panel completo se muestra en inglés', async ({ page }) => {
+    await page.goto(panelUrl);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.summary')).toContainText('combinations evaluated');
+    await expect(page.locator('.summary .strong')).toContainText(/^€\d+\.\d\d$/);
+    // Los títulos y variantes son datos de la tienda y no se traducen.
+    const chrome = () => page.locator('main').evaluate(main => {
+      const copy = main.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.item, .open, .line-head, .candidate strong, .direct a, .reco').forEach(node => node.remove());
+      return [copy.textContent, ...[...copy.querySelectorAll('[aria-label],[placeholder],[title]')]
+        .flatMap(node => ['aria-label', 'placeholder', 'title'].map(name => node.getAttribute(name)))].join(' | ');
+    });
+    for (const tab of ['Proposals', /^Products/, 'Preferences']) {
+      await page.getByRole('tab', { name: tab }).click();
+      expect(await chrome()).not.toMatch(spanish);
+    }
+    await page.getByRole('button', { name: 'Single product' }).click();
+    await page.getByRole('textbox', { name: 'Product', exact: true }).fill('BME280');
+    await page.getByLabel(/SYNTHETIC catalogue/).check();
+    await page.getByRole('button', { name: 'Find cheapest option' }).click();
+    await expect(page.locator('.winner')).toContainText('€3.80');
+    await expect(page.locator('.alternatives')).toContainText('Incompatible variant');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('la extensión MV3 sigue el idioma de Chrome', async () => {
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium', headless: true, viewport: { width: 360, height: 800 },
+      args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist, '--lang=en-US'],
+      env: { ...process.env, LANGUAGE: 'en_US' },
+    });
+    try {
+      const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+      const page = await context.newPage();
+      await page.goto(new URL('/sidepanel.html', worker.url()).href);
+      await page.getByRole('button', { name: 'Use example cart' }).click();
+      await expect(page.locator('.summary')).toContainText('combinations evaluated');
+      expect(await page.evaluate(() => chrome.runtime.getManifest().name)).toBe('TrimCart — Cart optimiser');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await context.close(); }
+  });
 });
