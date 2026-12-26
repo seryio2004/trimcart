@@ -21,7 +21,7 @@ export const responseLabel = (ebay: Provider) => ebay.mode === 'ebay-api' ? 'eBa
 export function marketplaces(ebay: Provider = offline) {
   return MARKETPLACES.map(m => m.id === 'ebay-es' ? { ...m, mode: ebay.mode, env: ebay.env,
     status: ebay.mode === 'ebay-api' ? 'not-queried' as const : 'manual' as const,
-    note: ebay.mode === 'ebay-api' ? 'Browse API; total final pendiente de cotización.' : 'SINTÉTICO. Sin credenciales eBay.' } : m);
+    note: ebay.mode === 'ebay-api' ? 'Browse API; búsqueda y detalle acotados, total final pendiente de cotización.' : 'Sin credenciales eBay: asistido/manual; ejemplo SINTÉTICO.' } : m);
 }
 export async function collectOffers(line: CartLine, now: string, ebay: Provider, budget: { remaining: number }, enabled = true) {
   const synthetic = findOffers(line, now);
@@ -235,7 +235,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
   const approvedOffers: Record<string, string[]> = Object.create(null);
   const matching: Record<string, MatchRequirements> = Object.create(null);
   const coverage: Record<string, ProviderStatus> = Object.fromEntries(MARKETPLACES.map(m => [m.id,
-    demo && constraints.enabledMarketplaces.includes(m.id) && !(m.id === 'ebay-es' && ebay.mode === 'ebay-api') ? 'manual' : 'not-queried']));
+    demo && m.id !== 'pccomponentes' && constraints.enabledMarketplaces.includes(m.id) && !(m.id === 'ebay-es' && ebay.mode === 'ebay-api') ? 'manual' : 'not-queried']));
   const rules: OrderRule[] = demo ? DEMO_RULES.filter(r => r.marketplaceId !== 'ebay-es' || ebay.mode === 'synthetic')
     .map(r => ({ ...r, appliesTo: selections => selections.every(({ offer }) =>
       ('source' in offer && offer.source === SYNTHETIC) || DEMO_LINES.some(l => l.url === offer.url &&
@@ -348,7 +348,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
     orderGroup: s => independent.get(s.lineId) === offerKey(s.offer) ? 'independent:' + s.lineId : 'default',
     maxAlternativesPerMarketplace: manual.length + 3 });
   const label = [demo && SYNTHETIC, aliQueried && 'AliExpress API · catálogo', (!demo || extras.length) && 'MANUAL', queried && 'eBay Browse API (' + (ebay.env === 'production' ? 'live' : 'sandbox') + ')'].filter(Boolean).join(' · ');
-  return { label, snapshot, constraints, offersByLine, skippedAliLines, aliQueries, matchRequirements: matching, marketplaces: marketplaces(ebay), result };
+  return { label, snapshot, constraints, euOnly: body.euOnly === true, offersByLine, skippedAliLines, aliQueries, matchRequirements: matching, marketplaces: marketplaces(ebay), result };
 }
 
 export async function compareProduct(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {

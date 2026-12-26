@@ -9,7 +9,7 @@ try {
   } else {
     // One Browse search (plus OAuth if needed), no cart/customer data.
     const result = await ebay.search({ lineId: 'check', marketplaceId: 'ebay-es', productId: 'check',
-      title: 'USB cable', variant: {}, quantity: 1, selected: true, locked: false, url: 'https://www.ebay.es/' });
+      title: 'USB cable', variant: {}, quantity: 1, selected: true, locked: false, url: 'https://www.ebay.es/' },ebay.budget(2));
     console.log(JSON.stringify({ mode: ebay.mode, env: ebay.env, status: result.status, offers: result.offers.length,
       pricedOffers: result.offers.filter(o => o.unitPriceCents !== undefined).length, calls: ebay.dailyCalls }));
     if (result.status !== 'ok') process.exitCode = 1;

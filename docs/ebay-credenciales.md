@@ -155,7 +155,7 @@ npm run ebay:check -w apps/api
 - **Protecciones integradas en `apps/api`:**
   - Tope diario defensivo interno de **4.900 llamadas/día** (deja margen respecto a las 5.000 de eBay).
   - Presupuesto acotado por petición (máximo **5 llamadas** por búsqueda/análisis).
-  - Caché en memoria de **60 segundos** para respuestas de búsqueda y reutilización del token OAuth hasta poco antes de su expiración.
+  - Caché en memoria de **60 segundos** de candidatos públicos y, si hay presupuesto, un detalle `getItem` por búsqueda sin caché; el token OAuth se reutiliza antes de su expiración. OAuth, búsqueda y detalle comparten las cinco llamadas. El comando de comprobación de credenciales usa un presupuesto de dos llamadas para no consultar detalles.
   - Enfriamiento temporal (*cooldown* de 60 s) si eBay devuelve error o límite alcanzado.
 - **Cómo revisar tu consumo:**
   - En el portal de eBay Developers: sección **API Reports** de tu cuenta.
@@ -175,3 +175,5 @@ npm run ebay:check -w apps/api
 - API Call Limits y Application Growth Check: https://developer.ebay.com/develop/get-started/api-call-limits
 - eBay Developers Program API License Agreement: https://developer.ebay.com/join/api-license-agreement
 - Browse API (`item_summary/search`): https://developer.ebay.com/api-docs/buy/browse/resources/item_summary/methods/search
+
+**Detalle de ficha:** [contrato Browse v1.20.4](https://developer.ebay.com/api-docs/master/buy/browse/openapi/3/buy_browse_v1_oas3.json) · [getItem](https://developer.ebay.com/api-docs/buy/browse/resources/item/methods/getItem). El detalle aporta referencias y aspectos si están presentes; lote y disponibilidad son estimaciones, no acreditan pack/stock exactos ni total de checkout. Implementación probada con fetch inyectado SINTÉTICO, no producción ni sandbox real.

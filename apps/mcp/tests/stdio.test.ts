@@ -11,9 +11,9 @@ afterAll(() => client.close());
 const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
 const product = { title: 'SINTÉTICO Z', brand: 'A', mpn: 'Z', packSize: 1, condition: 'new' };
 const offer = { ...product, marketplaceId: 'amazon-es', url: 'https://example.invalid/z', unitPriceCents: 90 };
-it('expone once herramientas con esquema y evidencia C', async () => {
+it('expone trece herramientas con esquema y evidencia C', async () => {
   const { tools } = await client.listTools();
-  expect(tools).toHaveLength(11);
+  expect(tools).toHaveLength(13);
   expect(tools.every(t => t.annotations?.readOnlyHint === (t.name !== 'open_aliexpress_review') && t.outputSchema)).toBe(true);
   expect((await call('get_status')).structuredContent).toMatchObject({ fiscalLevel: 'C', marketplaces: expect.arrayContaining([expect.objectContaining({ mode: 'synthetic' })]) });
 });
@@ -284,4 +284,66 @@ it('SINTÉTICO · A/B/A vinculada por stdio a candidato, manifiesto y contexto d
   expect((await post(body)).status).toBe(200);
   expect((await evaluate()).isError).toBe(true);
   await post('{}','/api/clear-optimized-cart');
+});
+
+it('SINTÉTICO · búsqueda asistida y A/B/A multitienda por pedido completo, ligado a revisión y vendedor',async () => {
+  const { port }=(await call('get_optimized_cart')).structuredContent as { port:number };
+  const origin='chrome-extension://'+'a'.repeat(32);
+  const post=async (body:unknown)=>fetch(`http://127.0.0.1:${port}/api/analyze`,{method:'POST',headers:{ origin,'content-type':'application/json' },body:JSON.stringify(body)});
+  const selected={ lineId:'one',productId:'1001',marketplaceId:'aliexpress',title:'SINTÉTICO modelo Z42',brand:'A',mpn:'Z42',quantity:2,
+    url:'https://www.aliexpress.com/item/1001.html',sellerId:'777',variant:{ color:'azul' },unitPriceCents:500,packSize:1,condition:'new' };
+  const other={ ...selected,lineId:'other',productId:'1002',url:'https://www.aliexpress.com/item/1002.html',sellerId:'888',quantity:1,variant:{color:'negro'} };
+  const body={ demo:false,snapshot:{ lines:[selected,other,{...other,lineId:'unselected',selected:false,productId:'1003'},{...other,lineId:'locked',selected:true,locked:true,productId:'1004',url:'https://www.aliexpress.com/item/1004.html'}] },
+    constraints:{enabledMarketplaces:['aliexpress','amazon-es','pccomponentes','ebay-es']} };
+  expect((await post(body)).status).toBe(200);
+  const { evidence }=(await call('get_cart_evidence')).structuredContent as { evidence:{revisionId:string;lines:Array<{original:{lineId:string};externalSearch:unknown[]}>} };
+  expect(evidence.lines).toHaveLength(3);
+  expect(evidence.lines.find(l=>l.original.lineId==='one')?.externalSearch).toMatchObject([
+    {marketplaceId:'amazon-es',query:'A Z42',status:'not-queried'}, {marketplaceId:'pccomponentes',query:'A Z42'}, {marketplaceId:'ebay-es',query:'A Z42'} ]);
+  expect(evidence.lines.find(l=>l.original.lineId==='locked')?.externalSearch).toEqual([]);
+  const t=Date.now(); const ts=(delta:number)=>new Date(t+delta).toISOString();
+  const { lineId,marketplaceId,title,sellerId,...base }=selected;
+  const original={...base,observedAt:ts(0)};
+  const aLine={ lineId,productId:selected.productId,url:selected.url,quantity:2,packSize:1,condition:'new',variant:selected.variant,sellerId };
+  const otherLine={ ...aLine,lineId:'other',productId:other.productId,url:other.url,quantity:other.quantity,variant:other.variant,sellerId:other.sellerId };
+  const lockedLine={ ...otherLine,lineId:'locked',productId:'1004',url:'https://www.aliexpress.com/item/1004.html' };
+  const q={ market:'ES-peninsula',currency:'EUR',finalTotalConfirmed:true };
+  for(const [marketplaceId,productId,url] of [
+    ['amazon-es','B012345678','https://www.amazon.es/titulo/dp/B012345678?tag=remove'],
+    ['pccomponentes','producto-z42','https://www.pccomponentes.com/producto-z42?tracking=remove'],
+    ['ebay-es','123456789012','https://www.ebay.es/itm/titulo/123456789012?tracking=remove'],
+  ]) {
+    const candidate={ ...original,productId,url,title:'SINTÉTICO alternativa Z42',sellerId:'EXTERNAL-SELLER',unitPriceCents:400,availableQuantity:4 };
+    const review={ revisionId:evidence.revisionId,lineId,market:'ES-peninsula',marketplaceId,currency:'EUR',original,candidate,operatorConfirmsConditions:true };
+    const result=await call('review_external_candidate',review);
+    expect(result.structuredContent).toMatchObject({ status:'ready-for-quote',match:'exact',discoverySource:'AGENTE/USUARIO · BÚSQUEDA PÚBLICA',marketplaceId,totalCents:null,savingsCents:null });
+    expect(JSON.stringify(result)).not.toContain('tracking=remove');expect(JSON.stringify(result)).not.toContain('tag=remove');
+    expect((await call('review_external_candidate',{...review,candidate:{...candidate,availableQuantity:1}})).structuredContent).toMatchObject({status:'rejected'});
+    expect((await call('review_external_candidate',{...review,candidate:{...candidate,packSize:2}})).structuredContent).toMatchObject({status:'rejected'});
+    expect((await call('review_external_candidate',{...review,candidate:{...candidate,availableQuantity:undefined}})).structuredContent).toMatchObject({status:'pending'});
+    expect((await call('review_external_candidate',{...review,candidate:{...candidate,url:'https://www.evil.example.org/dp/B012345678'}})).isError).toBe(true);
+    expect((await call('review_external_candidate',{...review,candidateId:'1'})).isError).toBe(true);
+    const bLine={ ...aLine,productId,url,sellerId:candidate.sellerId };
+    const args={ review,scope:'selected-cart',synthetic:true,operatorConfirmsSameContext:true,
+      original:{...q,lines:[aLine,otherLine,lockedLine],totalCents:2500,observedAt:ts(1)},
+      alternativeOrders:[{...q,marketplaceId:'aliexpress',lines:[otherLine,lockedLine],totalCents:1350,observedAt:ts(2)},
+        {...q,marketplaceId,lines:[bLine],totalCents:900,observedAt:ts(3)}],
+      originalAgain:{...q,lines:[aLine,otherLine,lockedLine],totalCents:2500,observedAt:ts(4)} };
+    await new Promise(resolve=>setTimeout(resolve,10));
+    const evaluate=(v=args)=>call('compare_multistore_checkout',v);
+    expect((await evaluate()).structuredContent).toMatchObject({status:'compared',source:'SINTÉTICO',fiscalLevel:'C',differenceCents:250,alternativeTotalCents:2250,scope:'selected-cart'});
+    expect((await evaluate({...args,originalAgain:{...args.originalAgain,totalCents:2501}})).structuredContent).toMatchObject({status:'unstable',differenceCents:null});
+    for (const bad of [
+      {...args,alternativeOrders:[args.alternativeOrders[1]!] },
+      {...args,alternativeOrders:[args.alternativeOrders[0]!,{...args.alternativeOrders[1]!,lines:[{...bLine,sellerId:'DIFFERENT'}]}]},
+      {...args,alternativeOrders:[args.alternativeOrders[0]!,{...args.alternativeOrders[1]!,finalTotalConfirmed:false}]},
+      {...args,alternativeOrders:[args.alternativeOrders[0]!,{...args.alternativeOrders[1]!,currency:'USD'}]},
+      {...args,alternativeOrders:[{...args.alternativeOrders[0]!,lines:[otherLine]},args.alternativeOrders[1]!]},
+    ]) expect((await evaluate(bad)).isError).toBe(true);
+    const single={...args,scope:'single-line',original:{...args.original,lines:[aLine],totalCents:1200},originalAgain:{...args.originalAgain,lines:[aLine],totalCents:1200},alternativeOrders:[args.alternativeOrders[1]!]};
+    expect((await evaluate(single)).structuredContent).toMatchObject({scope:'single-line',differenceCents:300});
+  }
+  expect((await post({...body,constraints:{enabledMarketplaces:['aliexpress']}})).status).toBe(200);
+  const { evidence:next }=(await call('get_cart_evidence')).structuredContent as { evidence:{ revisionId:string;lines:Array<{externalSearch:unknown[]}>} };
+  expect(next.revisionId).not.toBe(evidence.revisionId);expect(next.lines.every(l=>l.externalSearch.length===0)).toBe(true);
 });

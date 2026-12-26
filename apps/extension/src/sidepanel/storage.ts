@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiEnabled: false,
   apiBase: 'http://127.0.0.1:8787',
   constraints: { exactMatchesOnly: true, includeEuWarehouses: true, minSavingsCents: 0,
-    enabledMarketplaces: ['aliexpress', 'amazon-es', 'ebay-es'], ownedMemberships: [] },
+    enabledMarketplaces: ['aliexpress', 'amazon-es', 'ebay-es', 'pccomponentes'], ownedMemberships: [] },
 };
 
 const KEY = 'settings.v1';

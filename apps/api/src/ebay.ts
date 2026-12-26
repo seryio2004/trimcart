@@ -1,9 +1,12 @@
 /** Official references: https://developer.ebay.com/api-docs/buy/browse/resources/item_summary/methods/search
  * https://developer.ebay.com/api-docs/static/oauth-client-credentials-grant.html
+ * getItem: https://developer.ebay.com/api-docs/buy/browse/resources/item/methods/getItem
+ * Contrato OAS v1.20.4: https://developer.ebay.com/api-docs/master/buy/browse/openapi/3/buy_browse_v1_oas3.json
  * No buyer context/address, checkout, scraping, telemetry or raw upstream errors.
  */
 import { readFileSync } from 'node:fs';
-import { matchOffer, type CartLine, type Offer, type ProviderStatus } from '@cp/core';
+import { matchOffer, normalizeVariantKey, type CartLine, type Offer, type ProviderStatus } from '@cp/core';
+import { commercialSearchTerm } from './search-terms';
 
 export function loadEbayEnv(env: NodeJS.ProcessEnv = process.env, path = new URL('../.env', import.meta.url)): void {
   let content: string;
@@ -25,6 +28,11 @@ export interface EbayOffer extends Offer {
   shippingCents?: number;
   conditionText?: string;
   sellerFeedbackPercentage?: number;
+  detail?: 'retrieved';
+  /** Estimates and number of sale units per lot; never exact stock or physical pack size. */
+  estimatedAvailableQuantity?: number;
+  availabilityEstimate?: 'IN_STOCK'|'LIMITED_STOCK'|'OUT_OF_STOCK'|'ENDED';
+  reportedLotSize?: number;
 }
 export interface SearchResult { offers: EbayOffer[]; status: ProviderStatus; reason?: string }
 export interface CallBudget { remaining: number }
@@ -73,6 +81,54 @@ export function mapEbayItem(raw: unknown, line: CartLine, retrievedAt: string): 
   offer.match = match.level; offer.matchReasons = match.reasons;
   return offer;
 }
+// Detail is fetched for a concrete REST itemId, not a title or a parent group.
+// Match the exact itemId including variation and legacy ID in the direct URL.
+function detailKey(offer: EbayOffer): string | undefined {
+  const id = /^v1\|(\d{6,16})\|(\d{1,16})$/.exec(offer.productId);
+  return id && new URL(offer.url).pathname.replace(/\/$/,'').split('/').at(-1) === id[1] ? offer.productId : undefined;
+}
+const commercialValue = (x: unknown) => typeof x === 'string' && x.length <= 100 && /^[\p{L}\p{N} .,()+/.-]+$/u.test(x) &&
+  !/^(?:does not apply|not applicable|n\/?a|no aplica|sin marca|unbranded|desconocido|unknown)$/i.test(x.trim()) ? x.trim() || undefined : undefined;
+const integer = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 && x <= 1_000_000_000 ? x : undefined;
+export function mapEbayDetail(raw: unknown, summary: EbayOffer, line: CartLine, retrievedAt: string): EbayOffer | undefined {
+  const d = record(raw);
+  const offer = mapEbayItem(d,line,retrievedAt);
+  if (!offer || detailKey(offer) !== detailKey(summary) || !detailKey(summary) ||
+    !Array.isArray(d.buyingOptions) || !d.buyingOptions.includes('FIXED_PRICE') ||
+    (summary.sellerId && offer.sellerId !== summary.sellerId)) return undefined;
+  offer.detail = 'retrieved';
+  const brand = commercialValue(d.brand), mpn = commercialValue(d.mpn), gtin = commercialValue(d.gtin);
+  if (brand) offer.brand=brand;
+  if (mpn) offer.mpn=mpn;
+  if (gtin && /^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(gtin)) offer.gtin=gtin;
+  // localizedAspects describe the concrete variant. Exclude free text and
+  // ambiguous multi-valued aspects. Never derive SKU or pack from the title.
+  const keys = new Map<string,string[]>();
+  const allowed = new Set(['color','colour','size','length','width','height','voltage','material','talla','tamano','capacidad','storage capacity','model','modelo']);
+  for (const rawAspect of (Array.isArray(d.localizedAspects) ? d.localizedAspects.slice(0,100) : [])) {
+    const aspect = record(rawAspect), name=normalizeVariantKey(str(aspect.localizedName) ?? '');
+    if (!allowed.has(name)) continue;
+    const values=Array.isArray(aspect.localizedValues) ? aspect.localizedValues.map(commercialValue) : [];
+    const seen=keys.get(name) ?? [];
+    keys.set(name,[...seen,...(values.length && values.every(Boolean) ? values as string[] : [''])]);
+  }
+  for (const [key, values] of keys) if (values.length && values[0] && values.every(v => v===values[0])) offer.variant[key]=values[0];
+  const lot = integer(d.lotSize); if (lot !== undefined && lot > 0) offer.reportedLotSize=lot;
+  // A lot can comprise packaged items: even lotSize=1 does not prove a unit pack.
+  const availabilities = Array.isArray(d.estimatedAvailabilities) ? d.estimatedAvailabilities.map(record) : [];
+  const availability = availabilities.length === 1 ? availabilities[0] : undefined;
+  const end = typeof d.itemEndDate === 'string' ? Date.parse(d.itemEndDate) : NaN;
+  if (Number.isFinite(end) && end <= Date.parse(retrievedAt)) offer.availabilityEstimate='ENDED';
+  else if (availability && ['IN_STOCK','LIMITED_STOCK','OUT_OF_STOCK'].includes(String(availability.estimatedAvailabilityStatus))) {
+    offer.availabilityEstimate=availability.estimatedAvailabilityStatus as NonNullable<EbayOffer['availabilityEstimate']>;
+    const qty=integer(availability.estimatedAvailableQuantity);
+    if (qty !== undefined) offer.estimatedAvailableQuantity=qty;
+  }
+  // Neither estimated availability, a lot nor shipping estimate proves the
+  // physical pack, availability at purchase or import-inclusive order total.
+  const match=matchOffer(line,offer); offer.match=match.level; offer.matchReasons=match.reasons;
+  return offer;
+}
 export class EbayProvider {
   readonly env: 'sandbox' | 'production';
   readonly marketplaceId: string;
@@ -80,7 +136,7 @@ export class EbayProvider {
   #clientId: string; #secret: string; #fetch: typeof fetch; #now: () => number;
   #token: { value: string; until: number } | undefined;
   #pendingToken: Promise<string> | undefined;
-  #cache = new Map<string, { until: number; items: unknown[]; retrievedAt: string }>();
+  #cache = new Map<string, { until: number; items: EbayOffer[]; retrievedAt: string; detailError?: true }>();
   #day = ''; #calls = 0; #cooldown = 0;
   constructor(options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; now?: () => number } = {}) {
     const env = options.env ?? process.env;
@@ -118,11 +174,11 @@ export class EbayProvider {
   }
   async search(line: CartLine, budget = this.budget()): Promise<SearchResult> {
     if (this.mode === 'synthetic') return { offers: [], status: 'manual', reason: 'Sin credenciales; usar catálogo SINTÉTICO' };
-    const term = line.gtin || (line.brand && line.mpn ? line.brand + ' ' + line.mpn : line.title);
-    if (!term.trim() || /https?:|@|www\.|Producto por URL/i.test(term)) return { offers: [], status: 'not-queried' };
-    const normalize = (s: string) => s.normalize('NFKC').replace(/[^\p{L}\p{N}\s.+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if ([line.gtin,line.brand,line.mpn].some(v => v && /https?:|@|www\./i.test(v))) return { offers: [], status: 'not-queried' };
+    const term = commercialSearchTerm(line);
+    if (!term) return { offers: [], status: 'not-queried' };
     const params = new URLSearchParams({ limit: '3', filter: 'buyingOptions:{FIXED_PRICE}' });
-    params.set(line.gtin ? 'gtin' : 'q', normalize(term));
+    params.set(line.gtin && term === line.gtin.replace(/[ -]/g,'') ? 'gtin' : 'q',term);
     const key = params.toString();
     try {
       let cached = this.#cache.get(key);
@@ -133,13 +189,25 @@ export class EbayProvider {
         if (budget.remaining <= 0) return { offers: [], status: 'error' };
         const data = await this.#request(`/buy/browse/v1/item_summary/search?${key}`, { method: 'GET', headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': this.marketplaceId, Accept: 'application/json' } }, budget);
         if (!Array.isArray(data.itemSummaries) && data.total !== 0) throw new Error('response');
-        cached = { until: this.#now() + 60000, retrievedAt: new Date(this.#now()).toISOString(), items: Array.isArray(data.itemSummaries) ? data.itemSummaries.slice(0, 3) : [] };
+        const retrievedAt=new Date(this.#now()).toISOString();
+        cached = { until:this.#now()+60000,retrievedAt,items:(Array.isArray(data.itemSummaries) ? data.itemSummaries.slice(0,3) : [])
+          .map(item => mapEbayItem(item,line,retrievedAt)).filter((item):item is EbayOffer => !!item) };
+        // One detail on cache miss, only a concrete eligible candidate, in the
+        // same 5-call analysis budget as search and OAuth. Keep summaries on error.
+        const candidate=cached.items.find(o => o.match !== 'rejected' && detailKey(o));
+        if (candidate && budget.remaining > 0 && this.#calls < 4900 && this.#now() >= this.#cooldown) {
+          try {
+            const full=await this.#request('/buy/browse/v1/item/'+encodeURIComponent(candidate.productId), { method:'GET',headers:{ Authorization:`Bearer ${token}`,'X-EBAY-C-MARKETPLACE-ID':this.marketplaceId,Accept:'application/json' } },budget);
+            const detail=mapEbayDetail(full,candidate,line,new Date(this.#now()).toISOString());
+            if (!detail) throw new Error('detail');
+            cached.items[cached.items.indexOf(candidate)]=detail;
+          } catch { cached.detailError=true; this.#cooldown=this.#now()+60000; }
+        }
         // Bound memory; store whitelisted mapped data only, never raw location/address or seller extras.
-        cached.items = cached.items.map(item => mapEbayItem(item, line, cached!.retrievedAt)).filter(Boolean);
         if (this.#cache.size >= 200) this.#cache.delete(this.#cache.keys().next().value!);
         this.#cache.set(key, cached);
       }
-      return { status: 'ok', offers: cached.items.map(item => {
+      return { status: cached.detailError ? 'error' : 'ok', ...(cached.detailError ? { reason:'Detalle eBay no disponible; se conservan candidatos parciales' } : {}), offers: cached.items.map(item => {
         const offer = structuredClone(item) as EbayOffer;
         const match = matchOffer(line, offer); return { ...offer, match: match.level, matchReasons: match.reasons };
       }) };

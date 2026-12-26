@@ -9,6 +9,7 @@ import { winningCart } from '../../api/src/winners';
 import type { CartEvidence } from '../../api/src/cart-evidence';
 import { EVIDENCE_TTL_MS, reviewCartCandidate, reviewInput, type PublishedEvidence } from './evidence';
 import { checkoutEvidenceInput, compareCheckoutEvidence } from './checkout-evidence';
+import { externalReviewInput, reviewExternalCandidate, multiStoreCheckoutInput, compareMultiStoreCheckout } from './external-evidence';
 
 type Winners = ReturnType<typeof winningCart>;
 const amount = (n: number) => (n / 100).toFixed(2) + ' €';
@@ -63,7 +64,7 @@ export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port
     });
   }
   mcp.registerTool('get_cart_evidence', {
-    description: 'Lee únicamente las líneas seleccionadas y los candidatos de la última comparación compartida por el panel. Conserva fuente, ID, hora y omisiones, no consulta tiendas ni verifica una ficha. Caduca a los cinco minutos.',
+    description: 'Lee únicamente las líneas seleccionadas y los candidatos de la última comparación compartida por el panel. Conserva fuente, ID, hora y omisiones, incluye destinos asistidos externalSearch para búsqueda pública; no consulta tiendas ni verifica una ficha. Caduca a los cinco minutos.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     inputSchema: {}, outputSchema: { bridge: z.string(), evidence: z.looseObject({ revisionId: z.uuid(), expiresAt: z.string(), fiscalLevel: z.literal('C'), lines: z.array(z.unknown()) }).nullable() },
   }, () => ({
@@ -99,6 +100,24 @@ export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'No se pudieron contrastar las cotizaciones.' }] };
     }
+  });
+  mcp.registerTool('review_external_candidate', {
+    description: 'Contrasta ficha aportada de Amazon.es, PcComponentes o eBay de una línea de AliExpress en la revisión reciente. Usa externalSearch de get_cart_evidence para búsquedas asistidas; no abre URLs ni atribuye búsqueda del agente a una API. No autentica, compra ni calcula ahorro.',
+    annotations: { readOnlyHint:true, destructiveHint:false, openWorldHint:false },
+    inputSchema:externalReviewInput, outputSchema:z.looseObject({ status:z.enum(['ready-for-quote','pending','rejected']),
+      observationSource:z.literal('AGENTE/USUARIO · APORTADA'), match:z.string(),totalCents:z.null(),savingsCents:z.null() }),
+  }, args => {
+    try { const data=reviewExternalCandidate(evidence,args); return { structuredContent:data, content:[{ type:'text',text:data.next + ' · Nivel fiscal C · ' + data.observationSource }] }; }
+    catch (error) { return { isError:true,content:[{ type:'text',text:error instanceof Error ? error.message : 'No se pudo contrastar la ficha.' }] }; }
+  });
+  mcp.registerTool('compare_multistore_checkout', {
+    description: 'Compara A/B/A aportadas de UNA sustitución exacta por Amazon.es, PcComponentes o eBay. B exige cotización completa por comercio de todas las partidas del ámbito, incluido AliExpress restante. No abre checkout ni autentica datos, pide ni paga.',
+    annotations:{ readOnlyHint:true,destructiveHint:false,openWorldHint:false },
+    inputSchema:multiStoreCheckoutInput, outputSchema:z.looseObject({ status:z.enum(['compared','unstable']),source:z.enum(['AGENTE/USUARIO · APORTADA','SINTÉTICO']),
+      fiscalLevel:z.literal('C'), groups:z.literal('unknown'),differenceCents:z.int().nullable() }),
+  }, args => {
+    try { const data=compareMultiStoreCheckout(evidence,args); return { structuredContent:data,content:[{ type:'text',text:data.source + ' · ' + data.scope + (data.differenceCents === null ? '' : ' · Diferencia (A − B) ' + amount(data.differenceCents)) + ' · ' + data.next }] }; }
+    catch (error) { return { isError:true,content:[{ type:'text',text:error instanceof Error ? error.message : 'No se pudieron contrastar las cotizaciones.' }] }; }
   });
   mcp.registerTool('get_optimized_cart', {
     description: 'Obtén directamente los enlaces ganadores y el ahorro de la última cesta optimizada en la extensión. No pide datos al usuario ni abre páginas.',

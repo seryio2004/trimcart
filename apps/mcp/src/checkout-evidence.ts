@@ -3,13 +3,13 @@ import { EVIDENCE_TTL_MS, exactListing, reviewCartCandidate, reviewInput, varian
 
 const text = z.string().trim().min(1).max(200);
 const cents = z.int().min(0).max(1_000_000_000);
-const checkoutLine = z.strictObject({
+export const checkoutLine = z.strictObject({
   lineId: text, productId: text, url: z.url({ protocol: /^https$/ }).max(2000),
   quantity: z.int().min(1).max(999), packSize: z.int().min(1).max(999), condition: z.enum(['new','used','refurbished']),
   variant: z.record(text,text).refine(v => Object.keys(v).length <= 30, 'Demasiados atributos'),
   sellerId: text.optional().describe('Identificador comercial observado, si se conoce.'),
 });
-const checkoutQuote = z.strictObject({
+export const checkoutQuote = z.strictObject({
   observedAt: z.iso.datetime({ offset: true }), market: z.literal('ES-peninsula'), currency: z.literal('EUR'),
   finalTotalConfirmed: z.literal(true).describe('El operador confirma que el total incluye portes, descuentos, IVA y recargos aplicables.'),
   lines: z.array(checkoutLine).min(1).max(50),
@@ -25,16 +25,16 @@ export const checkoutEvidenceInput = z.strictObject({
   original: checkoutQuote, alternative: checkoutQuote, originalAgain: checkoutQuote,
 });
 type Input = z.infer<typeof checkoutEvidenceInput>;
-type Quote = z.infer<typeof checkoutQuote>;
-type QuoteLine = z.infer<typeof checkoutLine>;
+export type Quote = z.infer<typeof checkoutQuote>;
+export type QuoteLine = z.infer<typeof checkoutLine>;
 const fail = (message: string): never => { throw new Error(message); };
-const attrsEqual = (a: Record<string,string>, b: Record<string,string>) => {
+export const attrsEqual = (a: Record<string,string>, b: Record<string,string>) => {
   const x = variantValues(a), y = variantValues(b);
   return x.size === y.size && [...x].every(([k,v]) => y.get(k) === v);
 };
-const sameLine = (a: QuoteLine, b: QuoteLine) => a.productId === b.productId && exactListing(a.url,b.url) &&
+export const sameLine = (a: QuoteLine, b: QuoteLine) => a.productId === b.productId && exactListing(a.url,b.url) &&
   a.quantity === b.quantity && a.packSize === b.packSize && a.condition === b.condition && a.sellerId === b.sellerId && attrsEqual(a.variant,b.variant);
-function assertCaptured(actual: QuoteLine, known: { productId: string; url?: string | undefined; quantity: number;
+export function assertCaptured(actual: QuoteLine, known: { productId: string; url?: string | undefined; quantity: number;
   variant: Record<string,string>; packSize?: number | undefined; condition?: string | undefined; sellerId?: string | undefined }) {
   const variant = variantValues(actual.variant);
   if (actual.productId !== known.productId || !exactListing(known.url, actual.url) || actual.quantity !== known.quantity ||
@@ -43,13 +43,13 @@ function assertCaptured(actual: QuoteLine, known: { productId: string; url?: str
     (known.condition && known.condition !== 'unknown' && actual.condition !== known.condition) ||
     (known.sellerId && actual.sellerId !== known.sellerId)) fail('Partida de checkout no corresponde a la selección/evidencia');
 }
-function index(quote: Quote, expected: Set<string>) {
+export function index(quote: Quote, expected: Set<string>) {
   const lines = new Map(quote.lines.map(line => [line.lineId, line]));
   if (quote.lines.length !== lines.size || lines.size !== expected.size || [...lines.keys()].some(id => !expected.has(id)))
     return fail('La cotización no contiene exactamente las partidas requeridas');
   return lines;
 }
-function time(quote: Quote, now: number, earliest: number) {
+export function time(quote: Quote, now: number, earliest: number) {
   const instant = Date.parse(quote.observedAt);
   if (!Number.isFinite(instant) || instant < earliest || instant > now || now - instant >= EVIDENCE_TTL_MS)
     return fail('Cotización caducada o anterior a la captura');

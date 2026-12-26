@@ -90,7 +90,8 @@ export const DEMO_RULES: OrderRule[] = [
 
 export const MARKETPLACES: Array<{ id: MarketplaceId; name: string; mode: 'manual' | 'assisted' | 'api'; status: ProviderStatus; note: string }> = [
   { id: 'aliexpress', name: 'AliExpress', mode: 'assisted', status: 'ok', note: 'Carrito leído de la página abierta por el usuario.' },
-  { id: 'amazon-es', name: 'Amazon.es', mode: 'manual', status: 'manual', note: 'SINTÉTICO. API de Amazon no autorizada en extensiones (ver discovery-marketplaces).' },
+  { id: 'amazon-es', name: 'Amazon.es', mode: 'manual', status: 'manual', note: 'Oferta manual/asistida; catálogo de ejemplo SINTÉTICO, sin Amazon API integrada (ver discovery-marketplaces).' },
+  { id: 'pccomponentes', name: 'PcComponentes', mode: 'manual', status: 'not-queried', note: 'Búsqueda pública asistida y oferta aportada; sin API de comprador integrada.' },
   { id: 'ebay-es', name: 'eBay.es', mode: 'api', status: 'manual', note: 'SINTÉTICO. Futuro: Browse API vía este servidor (el secreto no va en la extensión).' },
 ];
 

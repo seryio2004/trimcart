@@ -621,3 +621,22 @@ test('SINTÉTICO · al revisar un anuncio se usa la ficha directa sin asumir por
   await expect(manual.getByLabel('Variante')).toHaveValue('');
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
 });
+
+test('SINTÉTICO · PcComponentes habilitable, búsqueda pública mínima por línea y sin consultas a las tiendas', async ({page}) => {
+  const externalRequests:string[]=[];
+  page.on('request',req=>{ if(/(?:amazon\.es|pccomponentes\.com|ebay\.es)\//.test(req.url())) externalRequests.push(req.url()); });
+  await page.goto(panelUrl);
+  await expect(page.locator('section.summary')).toHaveAttribute('aria-busy','false');
+  await page.getByRole('tab',{name:/Productos/}).click();
+  const links=page.locator('.line .search-links').first();
+  await expect(links.getByRole('link',{name:'PcComponentes'})).toHaveAttribute('href',/^https:\/\/www\.pccomponentes\.com\//);
+  await expect(links.getByRole('link',{name:'Amazon.es'})).toHaveAttribute('href',/^https:\/\/www\.amazon\.es\//);
+  await expect(links.getByRole('link',{name:'eBay.es'})).toHaveAttribute('href',/^https:\/\/www\.ebay\.es\//);
+  await page.locator('#tab-settings').click();
+  const toggle=page.getByRole('checkbox',{name:'PcComponentes'});
+  await expect(toggle).toBeChecked(); await toggle.uncheck();
+  await page.getByRole('tab',{name:/Productos/}).click();
+  await expect(links.getByRole('link',{name:'PcComponentes'})).toHaveCount(0);
+  await expect(links.getByRole('link',{name:'Amazon.es'})).toHaveCount(1);
+  expect(externalRequests).toEqual([]);
+});

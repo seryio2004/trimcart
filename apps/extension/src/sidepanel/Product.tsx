@@ -130,7 +130,7 @@ export function Manual({ offers, change, catalog = [], expected, quantity }: {
   </details>;
 }
 
-type PanelOffer = Offer & { source?: string; finalTotalCents?: number; shippingCents?: number; affiliate?: boolean; directUrl?: string };
+type PanelOffer = Offer & { source?: string; finalTotalCents?: number; shippingCents?: number; affiliate?: boolean; directUrl?: string; detail?: 'retrieved'; reportedLotSize?: number; estimatedAvailableQuantity?: number; availabilityEstimate?: string };
 
 function OfferLinks({ offer }: { offer: PanelOffer }) {
   const promo = offer.affiliate && offer.marketplaceId === 'aliexpress' && promotionLink(offer.url, offer.productId);
@@ -156,6 +156,7 @@ export function OfferGroups({ offers }: { offers: PanelOffer[] }) {
         <span className={'match ' + o.match}>{MATCH_LABELS[o.match]}</span>
         {o.match !== 'exact' && <span>{o.matchReasons?.join(' · ')}</span>}
         {o.conditions?.includes('amazon-prime') && <span>Precio condicionado a Prime</span>}
+        {o.detail === 'retrieved' && <span>Detalle eBay · {[o.brand,o.mpn,o.gtin].filter(Boolean).join(' · ') || 'referencia pendiente'}{o.reportedLotSize !== undefined ? ` · lote anunciado ${o.reportedLotSize} (pack pendiente)` : ''}{o.estimatedAvailableQuantity !== undefined ? ` · disponibilidad estimada ${o.estimatedAvailableQuantity} (confirmar variante)` : ''}{o.availabilityEstimate === 'ENDED' || o.availabilityEstimate === 'OUT_OF_STOCK' ? ' · oferta posiblemente no disponible' : ''}</span>}
         {o.source === 'MANUAL' && <span>{o.finalTotalCents === undefined ? 'Envío ' + shippingLabel(o.shippingCents) : 'Total manual del pedido ' + money(o.finalTotalCents)}</span>}
         {(o.source?.startsWith('eBay API') || o.source?.startsWith('AliExpress API')) && <span>Total pendiente de confirmar</span>}
         {o.source !== 'SINTÉTICO' && <OfferLinks offer={o} />}

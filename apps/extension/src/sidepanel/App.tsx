@@ -4,7 +4,7 @@ import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, FISCAL_NOTICE, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
-import { selectedSkuKeywords } from '../../../api/src/search-terms';
+import { commercialSearchTerm, externalSearchTargets } from '../../../api/src/search-terms';
 import { Product, Manual, OfferGroups } from './Product';
 import { OriginalReview, CartTotal, reviewedCart, type Reviews } from './CartReview';
 import { TOTAL_TTL_MS, type ManualTotal } from '../../../api/src/manual-total';
@@ -366,7 +366,7 @@ export function App() {
             {data && selectedCount !== 0 && <Plans data={data} selectedId={selectedPlanId} onSelect={setSelectedPlanId} />}
           </div>
           <div id="panel-products" role="tabpanel" aria-labelledby="tab-products" hidden={view !== 'products'}>
-            {view === 'products' && <Products review={source === 'aliexpress' ? review : undefined} reviews={reviews}
+            {view === 'products' && <Products enabledMarketplaces={settings.constraints.enabledMarketplaces} review={source === 'aliexpress' ? review : undefined} reviews={reviews}
               priority={priority} prioritize={id => { setPriority(id); retryPriority(v => v + 1); }} manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
               onToggleLock={id => setLocked(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))} />}
           </div>
@@ -656,7 +656,8 @@ function Comparison({ data }: { data: AnalyzeResponse }) {
   );
 }
 
-function Products({ manual, setManual, snapshot, data, planId, locked, onToggleLock, review, reviews, priority, prioritize }: {
+function Products({ manual, setManual, snapshot, data, planId, locked, onToggleLock, review, reviews, priority, prioritize, enabledMarketplaces }: {
+  enabledMarketplaces: string[];
   review: ((id: string, next?: ProductDetails) => void) | undefined; reviews: Reviews;
   priority: string | undefined; prioritize: (id?: string) => void;
   manual: ManualOffer[]; setManual: (v: ManualOffer[]) => void; snapshot: CartSnapshot; data: AnalyzeResponse | undefined; planId: string | undefined; locked: string[]; onToggleLock: (id: string) => void }) {
@@ -669,7 +670,9 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
         const offers = data?.offersByLine[line.lineId] ?? [];
         const isLocked = locked.includes(line.lineId);
         const extra: CapturedCartLine = line;
-        const q = encodeURIComponent((line.gtin || (line.mpn ? [line.brand, line.mpn].filter(Boolean).join(' ') : selectedSkuKeywords(line) ?? line.title)).slice(0, 80));
+        const term = commercialSearchTerm(line);
+        const q = term ? encodeURIComponent(term) : undefined;
+        const targets = externalSearchTargets(line,enabledMarketplaces);
         return (
           <article className="line" key={line.lineId}>
             <div className="line-head">
@@ -700,14 +703,13 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               <button className="link" disabled={!!data.aliBatch.resumeAfter && Date.parse(data.aliBatch.resumeAfter) > Date.now()}
                 onClick={() => prioritize(line.lineId)}>Reintentar consulta (reinicia la tanda)</button>}
             {priority === line.lineId && <button className="link" onClick={() => prioritize()}>Quitar prioridad de búsqueda</button>}
-            <p className="search-links">
-              <span>Buscar alternativa · Confirma el origen en cada ficha</span>
-              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress desde España<Icon name="external" /></a>
-              <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress ES<Icon name="external" /></a>
-              <a href={`https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1&LH_PrefLoc=3`} target="_blank" rel="noreferrer">eBay UE<Icon name="external" /></a>
-              <a href={`https://www.amazon.es/s?k=${q}`} target="_blank" rel="noreferrer">Amazon ES<Icon name="external" /></a>
-              <a href={`https://www.pccomponentes.com/buscar/?query=${q}`} target="_blank" rel="noreferrer">PcComponentes<Icon name="external" /></a>
-            </p>
+            {line.selected && !isLocked && <p className="search-links">
+              <span>Buscar alternativa · Búsqueda asistida; confirma variante, vendedor y origen</span>
+              {!q && <span>Sin referencia comercial segura. Abre la tienda y escribe solo tu búsqueda de producto.</span>}
+              <a href={q ? `https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc` : 'https://es.aliexpress.com/'} target="_blank" rel="noreferrer">AliExpress desde España<Icon name="external" /></a>
+              <a href={q ? `https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc` : 'https://es.aliexpress.com/'} target="_blank" rel="noreferrer">AliExpress ES<Icon name="external" /></a>
+              {targets.map(target => <a key={target.marketplaceId} href={target.url} target="_blank" rel="noreferrer">{storeName(target.marketplaceId)}<Icon name="external" /></a>)}
+            </p>}
             <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> No cambiar este producto</label>
             <Manual {...(review ? { quantity: line.quantity } : {})} catalog={offers} expected={line.variant} offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
               setManual([...manual.filter(o => o.lineId !== line.lineId), ...next.map(o => ({ ...o, lineId: line.lineId }))])} />
@@ -759,7 +761,7 @@ function Preferences({ settings, update }: { settings: Settings; update: (p: (s:
     <section className="stack prefs">
       <fieldset>
         <legend>Tiendas</legend>
-        {['amazon-es', 'ebay-es'].map(id => (
+        {['amazon-es', 'ebay-es', 'pccomponentes'].map(id => (
           <label className="check" key={id}><input type="checkbox" checked={c.enabledMarketplaces.includes(id)} onChange={() => toggleStore(id)} /> {storeName(id)}</label>
         ))}
         <label className="check"><input type="checkbox" checked={c.includeEuWarehouses} onChange={e => set({ includeEuWarehouses: e.target.checked })} /> Incluir envíos desde almacenes de la UE</label>

@@ -162,3 +162,38 @@ it('SINTÉTICO · eBay descarta dominios engañosos, rutas de pago y consultas c
   expect((await ebay.search(line, ebay.budget(0))).status).toBe('error');
   expect((await ebay.search(line)).status).toBe('ok');
 });
+
+it('SINTÉTICO · getItem exacto en Browse dentro del presupuesto; identidad, aspecto y estimaciones sin inventar pack ni total', async () => {
+  const summary={ ...item,itemId:'v1|123456789012|987654321012',itemWebUrl:'https://www.ebay.es/itm/123456789012?tracking=remove' };
+  const detail={ ...summary,brand:'A',mpn:'MODEL-42',gtin:'4006381333931',localizedAspects:[
+    { localizedName:'Color',localizedValues:['azul'] },{ localizedName:'Size',localizedValues:['M','L'] },
+    { localizedName:'Personalization',localizedValues:['DO-NOT-RETAIN'] }],lotSize:2,
+    buyingOptions:['FIXED_PRICE'],estimatedAvailabilities:[{ estimatedAvailabilityStatus:'IN_STOCK',estimatedAvailableQuantity:12 }] };
+  const fetch=vi.fn<typeof globalThis.fetch>().mockImplementation(async url => String(url).includes('oauth2') ? json({ access_token:'SINTETICO-token',expires_in:120 })
+    : String(url).includes('/item_summary/') ? json({ itemSummaries:[summary] }) : json(detail));
+  const provider=new EbayProvider({ env,fetch });
+  const budget=provider.budget();
+  const input={ ...line,gtin:'4006381333931',variant:{ color:'azul' } };
+  const result=await provider.search(input,budget);
+  expect(fetch).toHaveBeenCalledTimes(3); expect(budget.remaining).toBe(2);
+  expect(fetch.mock.calls[2]![0]).toBe('https://api.sandbox.ebay.com/buy/browse/v1/item/v1%7C123456789012%7C987654321012');
+  expect(result).toMatchObject({ status:'ok',offers:[{ detail:'retrieved',gtin:'4006381333931',mpn:'MODEL-42',brand:'A',variant:{ color:'azul' },
+    reportedLotSize:2,availabilityEstimate:'IN_STOCK',estimatedAvailableQuantity:12 }] });
+  expect(result.offers[0]).not.toHaveProperty('packSize'); expect(result.offers[0]).not.toHaveProperty('availableQuantity');
+  expect(result.offers[0]?.match).not.toBe('exact'); expect(JSON.stringify(result)).not.toContain('DO-NOT-RETAIN');
+  await provider.search(input,budget); expect(fetch).toHaveBeenCalledTimes(3);
+  const noBudget=provider.budget(1);
+  const fresh=await provider.search({ ...input,gtin:'4006381333932' },noBudget);
+  expect(noBudget.remaining).toBe(0); expect(fetch).toHaveBeenCalledTimes(4); expect(fresh.offers[0]?.detail).toBeUndefined();
+});
+
+it('SINTÉTICO · detalle de variante diferente no se acepta; conserva resumen y pausa tras fallo', async () => {
+  const summary={ ...item,itemId:'v1|123456789012|987654321012',itemWebUrl:'https://www.ebay.es/itm/123456789012' };
+  const fetch=vi.fn<typeof globalThis.fetch>().mockImplementation(async url => String(url).includes('oauth2') ? json({ access_token:'SINTETICO-token',expires_in:120 })
+    : String(url).includes('/item_summary/') ? json({ itemSummaries:[summary] }) : json({ ...summary,itemId:'v1|123456789012|0',buyingOptions:['FIXED_PRICE'],brand:'WRONG' }));
+  const provider=new EbayProvider({ env,fetch });
+  const result=await provider.search(line);
+  expect(result.status).toBe('error'); expect(result.offers[0]?.detail).toBeUndefined(); expect(result.offers[0]?.brand).toBeUndefined();
+  expect((await provider.search({ ...line,mpn:'OTHER' })).status).toBe('error'); expect(fetch).toHaveBeenCalledTimes(3);
+  expect((await provider.search(line)).status).toBe('error'); expect(fetch).toHaveBeenCalledTimes(3);
+});
