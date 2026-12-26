@@ -37,7 +37,7 @@ El motor NO usa un LLM para las cuentas.
 
 No quiero que cambie un ESP32 por un ESP8266, asuma Prime ni invente el envío gratis.
 
-@cp/core trabaja en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3,3 V y pack ×2 ≠ ×1. Búsqueda acotada. 208 pruebas unitarias/de integración.
+@cp/core trabaja en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3,3 V y pack ×2 ≠ ×1. Búsqueda acotada. 212 pruebas unitarias/de integración.
 ```
 
 ### Tuit 4 (Extensión Solo navegador + servidor MCP para agentes)
@@ -107,7 +107,7 @@ Two from one listing: €40.63. One from each of two sellers: €46.68. All €6
 ```text
 No LLM does the math. I want to compare ESP32 with ESP32, not ESP8266, without assuming Prime or free shipping.
 
-@cp/core uses integer cents: missing shipping ≠ €0, 5 V ≠ 3.3 V, a two-pack ≠ one. Bounded beam search on large carts; 208 unit/integration tests.
+@cp/core uses integer cents: missing shipping ≠ €0, 5 V ≠ 3.3 V, a two-pack ≠ one. Bounded beam search on large carts; 212 unit/integration tests.
 ```
 
 ### Tweet 4 (Chrome MV3 + MCP + Privacy + Repo)

@@ -117,6 +117,57 @@ test('SINTÉTICO · panel distingue error de catálogo 405, pausa y límite de c
   }
 });
 
+test('SINTÉTICO · siguiente tanda es explícita, revalida captura y no repite durante pausa', async ({ page }) => {
+  const lines = Array.from({ length: 17 }, (_,i) => ({ lineId:`l${i}`, productId:String(1000+i), marketplaceId:'aliexpress',
+    title:`SINTÉTICO Modelo ${i}`, url:`https://es.aliexpress.com/item/${1000+i}.html`, quantity:1,
+    unitPriceCents:1000, variant:{}, selected:true, locked:false }));
+  const snapshot = { lines, fingerprint:'SINTETICO', market:'ES-peninsula', capturedAt:new Date().toISOString() };
+  const raw = await page.request.post(apiBase+'/api/analyze',{ data:{ demo:false,snapshot } });
+  expect(raw.ok()).toBe(true);
+  const response = await raw.json();
+  response.label = 'SINTÉTICO';
+  await page.clock.install();
+  await page.addInitScript(snapshot => {
+    Object.assign(window, { chrome: {
+      windows: { getCurrent: async () => ({ id:5 }) },
+      storage: { session: { get: async()=>({}), onChanged:{ addListener(){},removeListener(){} } } },
+      runtime: { id:'SINTETICO', sendMessage: async()=>({ ok:true,source:'aliexpress',snapshot:{ ...snapshot,
+        capturedAt:new Date().toISOString(), lines:snapshot.lines.map((l,i)=>i===0 && sessionStorage.getItem('changed') ? {...l,quantity:2}:l),
+      } }) },
+    } });
+  },snapshot);
+  const token='12345678-1234-4234-8234-123456789012';
+  const expiresAt = new Date(Date.now()+300_000).toISOString();
+  let requests=0, clears=0, originalCapture: string | undefined;
+  await page.route(apiBase+'/api/clear-optimized-cart',route=>{ clears++; return route.fulfill({ json:{ ok:true } }); });
+  await page.route(apiBase+'/api/analyze',route=>{
+    const body=route.request().postDataJSON(); requests++;
+    if(requests===1) { expect(body.aliBatch).toBe(true); expect(body.aliBatchId).toBeUndefined(); originalCapture=body.snapshot.capturedAt; }
+    else { expect(body.aliBatchId).toBe(token); expect(body.snapshot.capturedAt).toBe(originalCapture); }
+    const first=requests===1;
+    return route.fulfill({ json:{ ...response, aliBatch:{ id:token,expiresAt,total:17,consulted:first?5:7,
+      successful:first?5:6,errors:first?0:1,remaining:first?12:10,otherNotQueried:0,requestsThisBatch:first?5:2,
+      cooldown:!first,...(!first?{ resumeAfter:new Date(Date.now()+60_000).toISOString() }:{}) } } });
+  });
+  await page.goto(panelUrl.replace('?demo',''));
+  await page.getByRole('button',{name:'Optimizar cesta'}).click();
+  await expect(page.getByText('AliExpress · 5 de 17 líneas consultadas')).toBeVisible();
+  expect(requests).toBe(1);
+  const next=page.getByRole('button',{name:'Buscar siguiente tanda'});
+  await next.click();
+  await expect(page.getByText('AliExpress · 7 de 17 líneas consultadas')).toBeVisible();
+  await expect(next).toBeDisabled();
+  expect(requests).toBe(2);
+  await page.clock.fastForward(61_000);
+  await expect(next).toBeEnabled();
+  expect(requests).toBe(2); // El temporizador no envía búsquedas.
+  await page.evaluate(()=>sessionStorage.setItem('changed','1'));
+  await next.click();
+  await expect(page.getByText('No se pudo confirmar la misma cesta')).toBeVisible();
+  await expect.poll(()=>clears).toBe(1);
+  expect(requests).toBe(2); // Incluso con huella igual, la cantidad distinta impide reusar resultados.
+});
+
 test('un presupuesto parcial no se muestra como total de la tienda', async ({ page }) => {
   // Escenario SINTÉTICO: dos vendedores en la misma tienda, solo uno con portes confirmados.
   const snapshot = { lines: [
