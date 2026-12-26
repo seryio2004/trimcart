@@ -10,6 +10,12 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -33,47 +39,34 @@ jobs:
           if-no-files-found: error
       - name: Comprobar las dos versiones de la web
         run: node landing/scripts/verificar.mjs
-      - name: Comprobar el paquete de Cloudflare
-        working-directory: landing
-        run: npx --yes wrangler@4.170.0 deploy --dry-run
+      - name: Preparar sitio para GitHub Pages
+        run: |
+          rm -rf _pages
+          mkdir -p _pages
+          cp -r landing/. _pages/
+          rm -rf _pages/scripts _pages/wrangler.jsonc _pages/_headers _pages/.assetsignore
+          touch _pages/.nojekyll
+          test -s _pages/CNAME
+          test -s _pages/trimcart.zip
+          test -s _pages/index.html
+          test -s _pages/es/index.html
+      - name: Configurar GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - name: Subir artefacto de Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _pages
 
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
-      name: production
-      url: https://trimcart.continuousdisintegration.com
-    concurrency:
-      group: landing-production
-      cancel-in-progress: false
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: trimcart-beta
-          path: landing
-      - name: Publicar en Cloudflare Workers
-        working-directory: landing
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN en el repositorio o en el entorno production."
-            exit 1
-          fi
-          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then unset CLOUDFLARE_ACCOUNT_ID; fi
-          npx --yes wrangler@4.170.0 deploy
-      - name: Verificar la web publicada
-        run: |
-          # El certificado del dominio puede tardar unos minutos en el primer despliegue.
-          get() { curl -fsS --retry 20 --retry-delay 15 --retry-all-errors "https://trimcart.continuousdisintegration.com$1"; }
-          get /trimcart.zip | cmp landing/trimcart.zip -
-          get / | diff -q landing/index.html -
-          get /es/ | diff -q landing/es/index.html -
+      - name: Desplegar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
