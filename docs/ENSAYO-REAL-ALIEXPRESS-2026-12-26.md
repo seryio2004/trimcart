@@ -64,7 +64,19 @@ La primera visita sin identificar no mostraba importación cuantificada en la ce
 
 ## 7. Control A/C del mismo vendedor: no ejecutado
 
-En esta revisión no había una sesión autenticada del operador accesible. No se abrió la cesta ni se intentó iniciar sesión; no hay nuevas lecturas, resultados de agrupación ni cambios que restaurar. Las siete filas de §3 pertenecen exclusivamente al ensayo A/B anterior.
+**Búsqueda de candidatos realizada, cotizaciones pendientes (26/12/2026).** Al principio no había una sesión de comprador accesible; más tarde el operador abrió Chrome con su sesión ya iniciada. Se realizó una comprobación acotada de fichas y de los buscadores de tienda, en España y EUR, antes de introducir ninguna línea de prueba. A y B volvieron a mostrar el vendedor documentado en §2, y ambos eran anuncios multivariante.
+
+| Anuncio o tienda inspeccionados | Vendedor confirmado por enlace de tienda | Resultado |
+|---|---|---|
+| [1005008511564094](https://es.aliexpress.com/item/1005008511564094.html) | HNX DIY Electronic Store, `1100125009` | Ofrece BME280 3,3 V de una unidad; vendedor distinto. |
+| [1005001827244148](https://es.aliexpress.com/item/1005001827244148.html) | Javino Store, `5258094` | La ficha archivada de Herramientas se abrió en la sesión; vende BME280 3,3 V, pero tiene vendedor y plazo de entrega diferentes. |
+| [1005010220554970](https://es.aliexpress.com/item/1005010220554970.html) | AEAK AEAK Store, `1100036123` | El [archivo externo](https://sv.pricearchive.org/aliexpress.com/item/1005010220554970) sugería un título muy parecido a A; pese al nombre comercial similar, tiene otro ID de tienda, y otro plazo anunciado. No es C. |
+| [AEAK Store](https://es.aliexpress.com/store/1102297373) | `1102297373` (A) | La búsqueda interna `BME280` devolvió como único anuncio pertinente `1005008728942141` (A). |
+| [NEVER GIVE UP Store](https://es.aliexpress.com/store/1103882519) | `1103882519` (B) | La búsqueda interna `BME280` devolvió como único anuncio pertinente `1005007306812689` (B). |
+
+**Resultado:** ninguno de los candidatos satisface el criterio del mismo vendedor. Esto documenta una limitación de esta búsqueda, no demuestra que tal pareja no exista. No se verificaron los demás controles de identidad, origen y logística una vez descartado el vendedor. No se ejecutó la matriz A/C (ni un contraste sustitutivo B/C): no hay lecturas de checkout nuevas ni una conclusión sobre agrupación en el mismo vendedor. Las siete filas de §3 corresponden exclusivamente al contraste A/B anterior.
+
+**Seguridad:** se abrieron únicamente fichas y buscadores de tiendas, no la cesta ni la pantalla de confirmación. La cabecera mostraba 13 artículos antes y después; no se añadieron o retiraron líneas ni se cambiaron cantidades, selección, cuenta, destino o pagos. No fue necesaria ninguna restauración de cesta. Se cerraron las pestañas temporales y se dejó la portada en la pestaña inicial. No hubo intento de sortear verificaciones ni compra; no se consultaron páginas de cuenta ni datos de dirección/pago y no se conservaron capturas del navegador.
 
 **Protocolo pendiente:** identificar dos anuncios distintos de un mismo vendedor, confirmar la misma variante y cantidad por pack, así como origen anunciado, servicio logístico y condiciones promocionales comparables. La etiqueta Choice no acredita por sí sola el origen ni un envío aduanero común. Con la misma sesión, destino peninsular y EUR, leer subtotal, envío, importación estimada y total para A, AA, C, CC, AC y después AA y AC otra vez. Si falta un control necesario, no hay acceso o aparece una verificación, detenerse sin introducir datos personales ni pulsar pedir/pagar. Mantener intacta la selección anterior y retirar solo las líneas temporales.
 
