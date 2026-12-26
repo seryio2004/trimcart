@@ -1,6 +1,7 @@
 import { handle } from '../../apps/api/src/app';
 import { EbayProvider } from '../../apps/api/src/ebay';
 import { ALIEXPRESS_SELECTORS, captureAliExpressCart } from '../../apps/extension/src/adapters/cart-capture';
+import { safeCheck } from '../../apps/extension/src/shared/messages';
 import { captureProductOffer } from '../../apps/extension/src/adapters/offer-capture';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -548,6 +549,28 @@ test('SINTÉTICO · B-02: una cesta cargada a medias no se acepta como completa'
   expect(await capture()).toEqual({ kind: 'too-large' });
 });
 
+test('SINTÉTICO · portes separados de la fecha de entrega y contraste con el resumen de la tienda', async ({ page }) => {
+  const freight = (cost: string, eta = 'Entrega: 4 - 11 ene.') => `<div class="cart-product-ship-freight"><span>${cost}</span><span>${eta}</span></div>`;
+  const row = (i: number, ship: string) => aliRow(i, true).replace('<div class="cart-product-price-buynow">', ship + '<div class="cart-product-price-buynow">');
+  const summary = (count: number, amount: string) => `<div class="cart-summary"><div class="cart-summary-item-wrapStyle"><div class="cart-summary-item-wrapStyle-label">Subtotal</div>
+    <div class="cart-summary-item-wrapStyle-content"><span>${amount}</span></div></div><button class="cart-summary-button">Continuar (${count})</button></div>`;
+  const rows = row(1, freight('Envío gratis')) + row(2, freight('Envío: 1,36€')) + row(3, freight('Envío gratis a partir de 10,00€')) + row(4, freight('')) + row(5, '');
+  const read = async (tail: string) => {
+    await page.setContent(aliCart(rows + aliSoldOut, { total: 6 }) + tail);
+    const result = await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+    if (result.kind !== 'ok') throw Error(result.kind);
+    return result;
+  };
+  const ok = await read(summary(5, '15,00€'));
+  expect(ok.lines.map(l => l.shippingCents)).toEqual([0, 136, undefined, undefined, undefined]);
+  expect(ok.check).toEqual({ storeSelected: 5, subtotal: 'match',
+    code: 'L01-v1 rows=6 total=6 end=1 lines=5 soldout=1 selected=5 store=5 price=5 sku=0 item=5 free=1 paid=1 other=1 none=2 subtotal=match' });
+  expect(safeCheck(ok.check)).toEqual(ok.check);
+  expect(safeCheck({ ...ok.check!, code: ok.check!.code + ' PRIVADO' })).toBeUndefined();
+  expect((await read(summary(4, '14,00€'))).check).toMatchObject({ storeSelected: 4, subtotal: 'differs' });
+  expect((await read('')).check).toMatchObject({ subtotal: 'unknown', code: expect.stringContaining('store=unknown') });
+});
+
 test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem('settings.v1');
@@ -556,7 +579,7 @@ test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', asyn
       storage: { session: { get: async () => ({}), onChanged: { addListener() {}, removeListener() {} } } },
       runtime: { id: 'SINTETICO', sendMessage: async () => calls++ === 0
         ? { ok: false, reason: 'incomplete', partial: true, detail: 'AliExpress solo ha cargado 10 de 13 productos.', diagnostic: 'B01-v2 rows=10 total=13 end=0' }
-        : { ok: true, source: 'aliexpress', unavailable: 2, snapshot: { fingerprint: 'S', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
+        : { ok: true, source: 'aliexpress', unavailable: 2, check: { storeSelected: 2, subtotal: 'differs', code: 'L01-v1 SINTETICO' }, snapshot: { fingerprint: 'S', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
           lines: [{ lineId: 'a', productId: '123', marketplaceId: 'aliexpress', title: 'SINTÉTICO', quantity: 1, unitPriceCents: 100,
             variant: {}, selected: true, locked: false, url: 'https://es.aliexpress.com/item/123.html' }] } } } } });
   });
@@ -565,6 +588,9 @@ test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', asyn
   await expect(page.getByRole('alert')).toContainText('10 de 13 productos. Baja hasta el final del carrito');
   await page.getByRole('button', { name: 'Optimizar cesta' }).click();
   await expect(page.locator('.audit')).toContainText('2 productos agotados en AliExpress quedan fuera de la comparación.');
+  await expect(page.locator('.audit')).toContainText('AliExpress indica 2 seleccionados y aquí hay 1.');
+  await page.locator('.audit summary').click();
+  await expect(page.getByLabel('Comprobación de lectura')).toHaveValue('L01-v1 SINTETICO');
 });
 
 test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {

@@ -32,11 +32,20 @@ export interface AliExpressSelectors {
   unavailable: string;
   listEnd: string;
   listCount: string;
+  storeSelected: string;
+  storeAmounts: string;
+}
+
+/** Contraste con el resumen que muestra la tienda. El código no incluye importes, títulos ni identificadores. */
+export interface CaptureCheck {
+  storeSelected?: number;
+  subtotal: 'match' | 'differs' | 'unknown';
+  code: string;
 }
 
 export type CaptureResult =
   /** unavailable: filas agotadas que la propia tienda retira de la compra. Se cuentan, nunca se omiten en silencio. */
-  | { kind: 'ok'; market: string; lines: RawLine[]; unavailable?: number }
+  | { kind: 'ok'; market: string; lines: RawLine[]; unavailable?: number; check?: CaptureCheck }
   | { kind: 'empty' | 'too-large' }
   | { kind: 'unavailable'; unavailable: number }
   /** partial: la lista se carga por páginas al bajar y aún faltan. loaded/total son filas. */
@@ -85,6 +94,9 @@ export const ALIEXPRESS_SELECTORS: AliExpressSelectors = {
   listEnd: '.fixed-title',
   // «Carrito (13)»: filas de toda la cesta, incluidas las agotadas.
   listCount: '.cart-header-title',
+  // «Continuar (11)»: líneas marcadas. Solo se lee, nunca se pulsa.
+  storeSelected: '.cart-summary-button',
+  storeAmounts: '.cart-summary .cart-summary-item-wrapStyle-content',
 };
 
 export type PageKind = 'fixture' | 'aliexpress' | 'other';
@@ -114,7 +126,8 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const cleanUrl = (rawHref: string | null) => {
     try {
-      const u = new URL(rawHref || '', location.href);
+      if (!rawHref) throw 0;
+      const u = new URL(rawHref, 'https://es.aliexpress.com/');
       if (u.protocol === 'https:' && !u.port && !u.username && !u.password &&
           /(^|\.)aliexpress\.com$/.test(u.hostname) && /^\/item\/\d+(\.html)?$/.test(u.pathname))
         return u.origin + u.pathname;
@@ -148,6 +161,7 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
   };
 
   const lines: RawLine[] = [];
+  const seen = { price: 0, sku: 0, item: 0, free: 0, paid: 0, other: 0, none: 0 };
   const rows = list.querySelectorAll(s.line);
   let unavailable = 0;
   if (!rows.length) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'incomplete', issue: 'no-rows' };
@@ -230,7 +244,10 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     };
     const priceCents = parseEurCents(text(el.querySelector(s.price)));
     if (priceCents !== undefined) line.unitPriceCents = priceCents;
-    const shipText = text(el.querySelector(s.shipping))
+    // La tienda pone en el mismo bloque dos <span> sin separación: portes y fecha
+    // de entrega. Leerlos juntos convertía «Envío gratis» en un coste desconocido.
+    const freight = el.querySelector(s.shipping);
+    const shipText = text(freight?.firstElementChild ?? freight)
       .replace(/^(?:gastos de env[ií]o|env[ií]o|shipping)(?:\s*:\s*|\s+)/i, '');
     if (/^(?:gratis|gratuito|free|free shipping)$/i.test(shipText)) line.shippingCents = 0;
     else {
@@ -242,11 +259,28 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
       line.importDutyNotice = true;
     }
     if (sellerId) line.sellerId = sellerId;
+    if (priceCents !== undefined) seen.price++;
+    if (skuText) seen.sku++;
+    if (productMatch) seen.item++;
+    seen[line.shippingCents === 0 ? 'free' : line.shippingCents !== undefined ? 'paid' : shipText ? 'other' : 'none']++;
     lines.push(line);
   }
   if (!lines.length) return { kind: 'unavailable', unavailable };
   if (lines.length > 50) return { kind: 'too-large' };
-  return { kind: 'ok', market: 'ES-peninsula', lines, ...(unavailable ? { unavailable } : {}) };
+  const chosen = lines.filter(line => line.selected);
+  const button = /\((\d{1,4})\)/.exec(text(document.querySelector(s.storeSelected)))?.[1];
+  const storeSelected = button === undefined ? undefined : Number(button);
+  // El resumen puede restar descuentos o sumar portes. Que no coincida no prueba un error de lectura.
+  const amounts = Array.from(document.querySelectorAll(s.storeAmounts)).map(node => parseEurCents(text(node))).filter(cents => cents !== undefined);
+  const sum = chosen.length && chosen.every(line => line.unitPriceCents !== undefined)
+    ? chosen.reduce((cents, line) => cents + line.unitPriceCents! * line.quantity, 0) : undefined;
+  const subtotal = sum === undefined || !amounts.length ? 'unknown' : amounts.includes(sum) ? 'match' : 'differs';
+  const code = ['L01-v1', 'rows=' + rows.length, 'total=' + (total ?? 'unknown'), 'end=' + Number(ended), 'lines=' + lines.length,
+    'soldout=' + unavailable, 'selected=' + chosen.length, 'store=' + (storeSelected ?? 'unknown'), 'price=' + seen.price,
+    'sku=' + seen.sku, 'item=' + seen.item, 'free=' + seen.free, 'paid=' + seen.paid, 'other=' + seen.other, 'none=' + seen.none,
+    'subtotal=' + subtotal].join(' ');
+  return { kind: 'ok', market: 'ES-peninsula', lines, ...(unavailable ? { unavailable } : {}),
+    check: { ...(storeSelected !== undefined ? { storeSelected } : {}), subtotal, code } };
 }
 
 export function captureCart(s: CartSelectors): CaptureResult {

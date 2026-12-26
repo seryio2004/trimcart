@@ -77,7 +77,7 @@ function mockAliExpressDom(opts: {
   const prevLoc = globalThis.location;
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
-    value: { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.container ? rootNode : null) },
+    value: { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.container ? rootNode : null), querySelectorAll: () => [] },
   });
   Object.defineProperty(globalThis, 'location', {
     configurable: true,

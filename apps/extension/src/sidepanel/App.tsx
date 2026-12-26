@@ -10,6 +10,7 @@ import { OriginalReview, CartTotal, reviewedCart, type Reviews } from './CartRev
 import { TOTAL_TTL_MS, type ManualTotal } from '../../../api/src/manual-total';
 import type { ProductDetails } from './Fields';
 import { Icon } from './Icon';
+import type { CaptureCheck } from '../adapters/cart-capture';
 import { t, tx } from '../i18n';
 import type { CapturedCartLine, CaptureResponse } from '../shared/messages';
 
@@ -55,6 +56,7 @@ export function App() {
   const [capture, setCapture] = useState<CartSnapshot>();
   const [reviews, setReviews] = useState<Reviews>(new Map());
   const [unavailable, setUnavailable] = useState(0);
+  const [check, setCheck] = useState<CaptureCheck>();
   const [manualTotal, setManualTotal] = useState<ManualTotal>();
   const [priority, setPriority] = useState<string>();
   const [priorityAttempt, retryPriority] = useState(0);
@@ -182,8 +184,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [snapshot, locked, settings, loaded, analyze]);
 
-  const start = (snap: CartSnapshot, from: typeof source, soldOut = 0) => {
-    setUnavailable(soldOut);
+  const start = (snap: CartSnapshot, from: typeof source, soldOut = 0, reading?: CaptureCheck) => {
+    setUnavailable(soldOut); setCheck(reading);
     setPhase({ kind: 'analyzing' });
     setManual([]); setLocked([]); setData(undefined);
     setReviews(new Map()); setManualTotal(undefined); setPriority(undefined); setExpiryNote(false);
@@ -206,7 +208,7 @@ export function App() {
         setPhase({ kind: 'problem', ...p, ...(response.reason === 'incomplete' && response.diagnostic ? { diagnostic: response.diagnostic } : {}), body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + (response.partial ? t('Baja hasta el final del carrito, espera a que aparezcan todos y vuelve a optimizar.') : p.body) : p.body, action: 'demo' });
         return;
       }
-      start(response.snapshot, response.source, response.unavailable);
+      start(response.snapshot, response.source, response.unavailable, response.check);
     } catch {
       if (captureId !== request.current) return;
       if (base) void api.clearOptimizedCart(base);
@@ -319,7 +321,7 @@ export function App() {
           <span>{FISCAL_NOTICE}</span>
         </div>
         {snapshot && <>
-          <CartAudit snapshot={snapshot} source={source} unavailable={unavailable} />
+          <CartAudit snapshot={snapshot} source={source} unavailable={unavailable} check={check} />
           {source === 'aliexpress' && selectedCount > 0 && <CartTotal key={snapshot.capturedAt}
             snapshot={snapshot} value={manualTotal} change={setManualTotal} />}
           {expiryNote && <p className="warn" role="status">{t('Caducó un total manual. Comprueba los importes antes de usar la comparación.')} <button className="link" onClick={() => setExpiryNote(false)}>{t('Entendido')}</button></p>}
@@ -443,7 +445,7 @@ function Summary({ data, analyzing, snapshot, count }: { data: AnalyzeResponse |
   );
 }
 
-function CartAudit({ snapshot, source, unavailable }: { snapshot: CartSnapshot; source: string | undefined; unavailable: number }) {
+function CartAudit({ snapshot, source, unavailable, check }: { check: CaptureCheck | undefined; snapshot: CartSnapshot; source: string | undefined; unavailable: number }) {
   const lines: CapturedCartLine[] = snapshot.lines;
   const selected = lines.filter(l => l.selected);
   const withShip = selected.filter(l => l.shippingCents !== undefined);
@@ -468,6 +470,13 @@ function CartAudit({ snapshot, source, unavailable }: { snapshot: CartSnapshot; 
       {withShip.length > 1 && totalShip === undefined && <p className="fine">{t('La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.')}</p>}
       {source === 'aliexpress' && selected.length > 0 && <p className="fine">{t('Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.')}</p>}
       {unavailable > 0 && <p className="fine">{t(unavailable === 1 ? '{0} producto agotado en AliExpress queda fuera de la comparación.' : '{0} productos agotados en AliExpress quedan fuera de la comparación.', unavailable)}</p>}
+      {check?.storeSelected !== undefined && check.storeSelected !== selected.length && <p className="warn" role="status">
+        {t('AliExpress indica {0} seleccionados y aquí hay {1}. Espera a que termine de actualizarse y vuelve a optimizar.', check.storeSelected, selected.length)}</p>}
+      {check?.subtotal === 'match' && check.storeSelected === selected.length && <p className="fine"><Icon name="check" /> {t('El subtotal y la selección coinciden con el resumen de AliExpress.')}</p>}
+      {check && <details><summary>{t('Comprobación de lectura')}</summary>
+        <p className="fine">{t('Código sin importes ni datos de tus productos. Sirve para informar de un error de lectura.')}</p>
+        <textarea aria-label={t('Comprobación de lectura')} readOnly rows={4} value={check.code} onFocus={event => event.currentTarget.select()} />
+      </details>}
       {importCount > 0 && <p className="warn"><Icon name="alert" /><span>
         <b>{t(importCount === 1 ? 'Aviso de cargos de importación en {0} producto.' : 'Aviso de cargos de importación en {0} productos.', importCount)}</b> {t('Es un aviso de la tienda, no un cargo por producto. Compara los gastos estimados en el resumen de cada cesta.')}
       </span></p>}

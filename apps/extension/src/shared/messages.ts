@@ -1,12 +1,12 @@
 import type { CartLine, CartSnapshot } from '@cp/core';
-import type { CaptureResult, RawLine } from '../adapters/cart-capture';
+import type { CaptureCheck, CaptureResult, RawLine } from '../adapters/cart-capture';
 import type { CapturedOffer } from '../adapters/offer-capture';
 
 /** Mensajes Side Panel → service worker. Cualquier otra forma se rechaza. */
 export type Request = { type: 'capture-cart' } | { type: 'capture-offer' };
 
 export type CaptureResponse =
-  | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress'; unavailable?: number }
+  | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress'; unavailable?: number; check?: CaptureCheck }
   | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'unavailable' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string; diagnostic?: string; partial?: true };
 
 export type OfferCaptureResponse =
@@ -17,6 +17,14 @@ export function isRequest(value: unknown): value is Request {
   if (typeof value !== 'object' || value === null || Object.keys(value).length !== 1) return false;
   const type = (value as { type?: unknown }).type;
   return type === 'capture-cart' || type === 'capture-offer';
+}
+
+/** Copia solo valores acotados: la respuesta viene de una página no confiable. */
+export function safeCheck(check: CaptureCheck | undefined): CaptureCheck | undefined {
+  if (!check || typeof check.code !== 'string' || !/^L01-v1(?: [a-z]{3,8}=[a-z0-9]{1,8}){15}$/.test(check.code) ||
+    !['match', 'differs', 'unknown'].includes(check.subtotal)) return undefined;
+  const n = check.storeSelected;
+  return { code: check.code, subtotal: check.subtotal, ...(Number.isInteger(n) && n! >= 0 && n! <= 9999 ? { storeSelected: n! } : {}) };
 }
 
 export interface CapturedCartLine extends CartLine {

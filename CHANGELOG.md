@@ -7,5 +7,6 @@
 - Enable Amazon.es, PcComponentes and eBay.es independently. Existing settings migrate once.
 - Optionally search catalogues with a local API and check agent-supplied quotes through MCP.
 - Leave sold-out AliExpress items out of comparisons, and refuse carts that are only partly loaded.
+- Read AliExpress shipping separately from the delivery date, and check the reading against the store summary.
 - English and Spanish UI. Temporary access to the active tab only.
 - Automated end-to-end savings have not been demonstrated. Confirm totals before ordering.

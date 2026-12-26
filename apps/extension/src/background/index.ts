@@ -1,7 +1,7 @@
 import { ALIEXPRESS_SELECTORS, captureAliExpressCart, captureCart, FIXTURE_SELECTORS, pageKind } from '../adapters/cart-capture';
 import { captureProductOffer } from '../adapters/offer-capture';
 import { t } from '../i18n';
-import { isRequest, toSnapshot, type CaptureResponse, type OfferCaptureResponse } from '../shared/messages';
+import { isRequest, safeCheck, toSnapshot, type CaptureResponse, type OfferCaptureResponse } from '../shared/messages';
 
 // El gesto abre el panel y deja un aviso efímero, sin almacenar los productos.
 chrome.runtime.onInstalled.addListener(() => {
@@ -45,8 +45,9 @@ async function capture(): Promise<CaptureResponse> {
     }
     if (result.kind === 'empty' || result.kind === 'unavailable' || result.kind === 'too-large') return { ok: false, reason: result.kind };
     if (result.kind !== 'ok') return { ok: false, reason: 'not-a-cart' };
+    const check = safeCheck(result.check);
     return { ok: true, snapshot: toSnapshot(result), source: kind === 'fixture' ? 'fixture' : 'aliexpress',
-      ...(result.unavailable && Number.isInteger(result.unavailable) ? { unavailable: result.unavailable } : {}) };
+      ...(result.unavailable && Number.isInteger(result.unavailable) ? { unavailable: result.unavailable } : {}), ...(check ? { check } : {}) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // Sin gesto reciente o sin permiso de host: pedir al usuario que vuelva a pulsar el icono.

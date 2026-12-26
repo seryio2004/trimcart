@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Se siguió [PROMPT-DOT-B01.md](PROMPT-DOT-B01.md) desde la revisión `a0d8b09c8cb1083a2bceb8b18b7229ee946ce963`. Se utilizó el ZIP de diagnóstico indicado, verificado por SHA-256:
+Se siguió PROMPT-DOT-B01.md (retirado) desde la revisión `a0d8b09c8cb1083a2bceb8b18b7229ee946ce963`. Se utilizó el ZIP de diagnóstico indicado, verificado por SHA-256:
 
 `9378953791d04f7b97c902b44d8b1b16f30ffb8cc97c2176594c080eb9bd1bae`
 
@@ -62,4 +62,4 @@ Sin cambios de código ni de landing. Diagnóstico realizado sin commits; public
 - No hay totales sin prueba de cesta completa: el nodo que la tienda añade al terminar la lista, o un contador que coincida con las filas.
 - El límite de 50 cuenta productos comprables.
 
-Con el componente original, el lector nuevo da 11 productos y 2 agotados, y rechaza la lista parcial. **Pendiente:** repetirlo en la cesta real con [PROMPT-DOT-B01.md](PROMPT-DOT-B01.md). Si AliExpress cambia la página, el lector se detiene en lugar de calcular con datos incompletos.
+Con el componente original, el lector nuevo da 11 productos y 2 agotados, y rechaza la lista parcial. **Pendiente:** completar la [validación de la beta](PROMPT-DOT-VALIDACION.md). B-01 y B-02 ya se confirmaron en la [cesta real](VALIDACION-B01-B02-2026-12-26.md). Si AliExpress cambia la página, el lector se detiene en lugar de calcular con datos incompletos.
