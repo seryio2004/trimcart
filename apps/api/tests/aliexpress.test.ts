@@ -167,3 +167,37 @@ it('SINTÉTICO · conserva cinco consultas como máximo y marca la última omiti
   expect(data.result.original.coverage.aliexpress).toBe('error');
   expect(data.offersByLine['budget-5']).toEqual([]);
 });
+
+it('SINTÉTICO · prioriza modelo de SKU seleccionado sin enviar personalización, texto libre ni referencias inventadas', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env, request);
+  const { gtin: _gtin, mpn: _mpn, brand: _brand, ...base } = snapshot.lines[0]!;
+  const title = 'Placa de sensor digital humedad y temperatura DHT22 AM2302 DHT11/DHT12 para Arduino de alta precisión';
+  const queries = [
+    { sku: 'DHT22 Module Black' }, { sku: 'DHT22 PRIVATE_NAME' }, { sku: 'DHT22 personalizado' },
+    { sku: 'DHT22 example@mail.invalid' }, { sku: 'XYZ123 Black' }, { sku: 'DHT22 Module Black', SKU: 'DHT11' },
+  ];
+  for (const variant of queries) await provider.search({ ...base, title, variant }, { remaining: 1 });
+  const keywords = request.mock.calls.map(([, init]) => (init?.body as URLSearchParams).get('keywords'));
+  expect(keywords[0]).toBe('DHT22 Module Black');
+  expect(keywords.slice(1).every(q => q === 'DHT22 AM2302 DHT11/DHT12')).toBe(true);
+  expect(JSON.stringify(keywords)).not.toMatch(/PRIVATE_NAME|personalizado|mail\.invalid|XYZ123/);
+  await provider.search({ ...base, title, variant: { sku: 'DHT22 Module Black' }, brand: 'SINTÉTICO', mpn: 'DHT22-REF' }, { remaining: 1 });
+  expect((request.mock.calls.at(-1)?.[1]?.body as URLSearchParams).get('keywords')).toBe('SINTÉTICO DHT22-REF');
+});
+
+it('SINTÉTICO · 405 de negocio con mensaje observado se distingue sin contabilizar éxito ni sortear pausa', async () => {
+  const request = vi.fn<typeof fetch>(async () => Response.json({
+    aliexpress_affiliate_product_query_response: { resp_result: { resp_code: 405, resp_msg: 'The result is empty' } },
+  }));
+  const provider = new AliCatalog(env, request);
+  const a = snapshot.lines[0]!;
+  const result = await analyze({ snapshot: { ...snapshot, lines: [a, { ...a, lineId: 'other' }] }, demo: false }, undefined, provider);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(result.aliQueries).toEqual({ [a.lineId]: { status: 'error', attempted: true, diagnostic: 'provider-empty-response' },
+    other: { status: 'not-queried', attempted: false, skipped: 'cooldown' } });
+  expect(result.offersByLine[a.lineId]).toEqual([]);
+  expect(result.result.original.coverage.aliexpress).toBe('error');
+  expect(await provider.search(a, { remaining: 1 })).toEqual({ offers: [], status: 'error', skipped: 'cooldown' });
+  expect(request).toHaveBeenCalledTimes(1);
+});

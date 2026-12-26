@@ -1,4 +1,4 @@
-import { analyze, compareProduct } from '../../../api/src/comparison';
+import { analyze, compareProduct, type AliQueryStatus } from '../../../api/src/comparison';
 import type { ManualTotal } from '../../../api/src/manual-total';
 import type { Reviews } from './CartReview';
 import { demoSnapshot } from '../../../api/src/catalog';
@@ -9,6 +9,7 @@ export interface MarketplaceInfo { id: MarketplaceId; name: string; mode: 'manua
 export interface AnalyzeResponse {
   sharedWithMcp?: boolean;
   skippedAliLines?: string[];
+  aliQueries?: Record<string, AliQueryStatus>;
   offline?: boolean;
   label: string;
   snapshot: CartSnapshot;

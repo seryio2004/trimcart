@@ -17,14 +17,14 @@ const observation = {
 export const reviewInput = z.strictObject({
   revisionId: z.uuid(), lineId: text, candidateId: text, market: z.literal('ES-peninsula'),
   original: z.strictObject(observation),
-  candidate: z.strictObject({ ...observation, availableQuantity: z.int().min(0).max(1_000_000_000).optional(),
+  candidate: z.strictObject({ ...observation, availableQuantity: z.int().min(0).max(1_000_000_000).optional().describe('Cantidad de packs comerciales de la variante seleccionada según la ficha.'),
     shippingCents: cents.optional().describe('Porte observado para la cantidad. No es un total final; omite si es desconocido.') }),
 });
 type Input = z.infer<typeof reviewInput>;
 type Observation = Input['original'];
 const invalid = (message: string): never => { throw new Error(message); };
 
-function exactListing(a: string | undefined, b: string): boolean {
+export function exactListing(a: string | undefined, b: string): boolean {
   if (!a) return false;
   const url = productLink(b);
   if (!url) return false;
@@ -34,7 +34,7 @@ function exactListing(a: string | undefined, b: string): boolean {
   // AliExpress redirige una ficha pública entre www y el idioma local.
   return ali(x) && ali(y) && x.pathname === y.pathname;
 }
-function values(v: Record<string, string>) {
+export function variantValues(v: Record<string, string>) {
   const found = new Map<string, string>();
   for (const [k, raw] of Object.entries(v)) {
     const key = normalizeVariantKey(k), value = normalizeAttribute(raw);
@@ -45,7 +45,7 @@ function values(v: Record<string, string>) {
 }
 function ensureSameKnown(known: { variant: Record<string, string>; brand?: string | undefined; mpn?: string | undefined; gtin?: string | undefined;
   packSize?: number | undefined; condition?: Offer['condition'] }, observed: Observation) {
-  const expected = values(known.variant), actual = values(observed.variant);
+  const expected = variantValues(known.variant), actual = variantValues(observed.variant);
   if ([...expected].some(([k, v]) => actual.get(k) !== v)) invalid('La evidencia contradice u omite la variante conocida');
   for (const key of ['brand', 'mpn', 'gtin'] as const) {
     if (known[key] && (!observed[key] || normalizeText(known[key]!) !== normalizeText(observed[key]!)))

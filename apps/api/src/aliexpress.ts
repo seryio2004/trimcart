@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { CartLine, Offer, ProviderStatus } from '@cp/core';
 import { euroCents } from './ebay';
 import { promotionLink } from './winners';
+import { selectedSkuKeywords, titleKeywords } from './search-terms';
 
 type CatalogOffer = Offer & { affiliate?: true; directUrl?: string };
 
@@ -20,37 +21,6 @@ export function loadAliEnv(env: NodeJS.ProcessEnv = process.env, path = new URL(
     else value = value.replace(/\s+#.*$/, '');
     env[m[1]!] = value;
   }
-}
-
-const STOP_WORDS = new Set([
-  'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'en', 'con', 'sin', 'para', 'por', 'al', 'a',
-  'the', 'for', 'with', 'and', 'or', 'of', 'to', 'in', 'on', 'new', 'original', 'hot', 'pcs', 'lot', 'set', 'kit',
-]);
-
-const UNIT_TOKEN = /^\d+(?:\.\d+)?(?:v|mv|a|ma|w|mw|hz|khz|mhz|ghz|mm|cm|m|g|kg|mb|gb|tb|kb|mah|ohm|k|uf|nf|pf|bit|pin|pins|ch|pcs)$/i;
-
-/** Solo abrevia títulos largos. La coincidencia se valida con la línea original. */
-function titleKeywords(title: string): string {
-  const clean = title.replace(/\s+/gu, ' ').trim();
-  if (clean.length <= 60) return clean;
-  const tokens = clean.match(/[\p{L}\p{N}]+(?:[.+/-][\p{L}\p{N}]+)*/gu) ?? [];
-  const seen = new Set<string>();
-  const models: string[] = [];
-  const words: string[] = [];
-  for (const token of tokens) {
-    const key = token.toLowerCase();
-    if (seen.has(key) || STOP_WORDS.has(key) || UNIT_TOKEN.test(key)) continue;
-    seen.add(key);
-    if (token.length >= 4 && /\p{L}/u.test(token) && /\d/.test(token)) models.push(token);
-    else words.push(token);
-  }
-  const picked: string[] = [];
-  for (const token of [...models, ...words]) {
-    if ([...picked, token].join(' ').length > 60) continue;
-    picked.push(token);
-    if (picked.length === 3) break;
-  }
-  return picked.join(' ') || clean.slice(0, 60);
 }
 
 // AliExpress Open Platform oficial (https://api-sg.aliexpress.com/sync, HMAC-SHA256)
@@ -76,10 +46,10 @@ export class AliCatalog {
   }
   get enabled() { return !!(this.#gateway && this.#key && this.#secret); }
 
-  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'}> {
+  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'; diagnostic?: 'provider-empty-response'}> {
     const rawKeywords = (line.gtin || (line.mpn ? [line.brand,line.mpn].filter(Boolean).join(' ') : line.title)).trim();
     if (!this.enabled || !rawKeywords || /https?:|@|www\.|Producto por URL/i.test(rawKeywords)) return { offers: [], status: 'not-queried' };
-    const keywords = line.gtin || line.mpn ? rawKeywords.slice(0, 100) : titleKeywords(rawKeywords);
+    const keywords = line.gtin || line.mpn ? rawKeywords.slice(0, 100) : selectedSkuKeywords(line) ?? titleKeywords(rawKeywords);
     // Conserva el circuito de protección. No confundir una petición omitida
     // con otra petición realmente rechazada por el proveedor.
     if (Date.now() < this.#until) return { offers: [], status: 'error', skipped: 'cooldown' };
@@ -109,6 +79,13 @@ export class AliCatalog {
       });
       if (!response.ok) throw new Error();
       const data = (await response.json()).aliexpress_affiliate_product_query_response?.resp_result;
+      // El 405 de negocio con este mensaje se observó en una petición real.
+      // Su semántica no está documentada: sigue siendo ERROR y conserva pausa.
+      // No copiar el mensaje arbitrario de la API ni confundirlo con HTTP 405.
+      if ((data?.resp_code === 405 || data?.resp_code === '405') && data?.resp_msg === 'The result is empty') {
+        this.#until = Date.now() + 60_000;
+        return { offers: [], status: 'error', diagnostic: 'provider-empty-response' };
+      }
       if (data?.resp_code !== 200) throw new Error();
       const products = data.result?.products?.product;
       if (!Array.isArray(products) && data.result?.current_record_count !== 0) throw new Error();

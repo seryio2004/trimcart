@@ -4,6 +4,7 @@ import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, FISCAL_NOTICE, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
+import { selectedSkuKeywords } from '../../../api/src/search-terms';
 import { Product, Manual, OfferGroups } from './Product';
 import { OriginalReview, CartTotal, reviewedCart, type Reviews } from './CartReview';
 import { TOTAL_TTL_MS, type ManualTotal } from '../../../api/src/manual-total';
@@ -53,6 +54,7 @@ export function App() {
   const [reviews, setReviews] = useState<Reviews>(new Map());
   const [manualTotal, setManualTotal] = useState<ManualTotal>();
   const [priority, setPriority] = useState<string>();
+  const [priorityAttempt, retryPriority] = useState(0);
   const [expiryNote, setExpiryNote] = useState(false);
   const snapshot = useMemo(() => capture && reviewedCart(capture, reviews), [capture, reviews]);
   const [source, setSource] = useState<'fixture' | 'aliexpress' | 'demo'>();
@@ -124,7 +126,7 @@ export function App() {
         title: offline ? 'El servidor local no responde' : 'No se ha podido analizar el carrito',
         body: offline ? 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' : (error as Error).message });
     }
-  }, [manual, source, reviews, manualTotal, priority]);
+  }, [manual, source, reviews, manualTotal, priority, priorityAttempt]);
 
   // Al cambiar restricciones o bloqueos, se vuelve a analizar el mismo carrito (sin releer la página).
   useEffect(() => {
@@ -272,6 +274,8 @@ export function App() {
           {expiryNote && <p className="warn" role="status">Caducó un total manual. Comprueba los importes antes de usar la comparación. <button className="link" onClick={() => setExpiryNote(false)}>Entendido</button></p>}
           {!!data?.skippedAliLines?.length && <p className="warn">AliExpress ha alcanzado el límite de cinco consultas.
             Artículos sin consultar: {data.skippedAliLines.length}. Puedes priorizarlos en Productos.</p>}
+          {Object.values(data?.aliQueries ?? {}).some(q => q.diagnostic === 'provider-empty-response') && <p className="warn">AliExpress devolvió «The result is empty» (error de catálogo, no ausencia verificada de ofertas). La pausa de protección se mantiene.</p>}
+          {Object.values(data?.aliQueries ?? {}).some(q => q.skipped === 'cooldown') && <p className="warn">Hay productos que no se han consultado por pausa temporal del proveedor. Espera al menos un minuto antes de priorizar otra línea; no se confirma que carezcan de ofertas.</p>}
           {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
             {base && data.offline ? 'Sin servidor local. ' : ''}
             <button type="button" className="link" onClick={() => {
@@ -308,7 +312,7 @@ export function App() {
           </div>
           <div id="panel-products" role="tabpanel" aria-labelledby="tab-products" hidden={view !== 'products'}>
             {view === 'products' && <Products review={source === 'aliexpress' ? review : undefined} reviews={reviews}
-              priority={priority} prioritize={setPriority} manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
+              priority={priority} prioritize={id => { setPriority(id); retryPriority(v => v + 1); }} manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
               onToggleLock={id => setLocked(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))} />}
           </div>
           <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden={view !== 'settings'}>
@@ -610,7 +614,7 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
         const offers = data?.offersByLine[line.lineId] ?? [];
         const isLocked = locked.includes(line.lineId);
         const extra: CapturedCartLine = line;
-        const q = encodeURIComponent((line.gtin || (line.mpn ? [line.brand, line.mpn].filter(Boolean).join(' ') : line.title)).slice(0, 80));
+        const q = encodeURIComponent((line.gtin || (line.mpn ? [line.brand, line.mpn].filter(Boolean).join(' ') : selectedSkuKeywords(line) ?? line.title)).slice(0, 80));
         return (
           <article className="line" key={line.lineId}>
             <div className="line-head">
@@ -630,6 +634,8 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {chosen && 'finalTotalCents' in swap ? lineAmount(chosen) : money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
             {line.selected && review && <OriginalReview line={line} saved={reviews.get(line.lineId)} change={next => review(line.lineId, next)} />}
+            {data?.aliQueries?.[line.lineId]?.skipped === 'cooldown' && <button className="link" onClick={() => prioritize(line.lineId)}>AliExpress no consultado · Buscar primero tras la pausa</button>}
+            {data?.aliQueries?.[line.lineId]?.diagnostic === 'provider-empty-response' && <p className="fine">Error de catálogo: respuesta vacía no verificada.</p>}
             {data?.skippedAliLines?.includes(line.lineId) && <button className="link" onClick={() => prioritize(line.lineId)}>
               Sin consultar en AliExpress · Buscar primero
             </button>}
