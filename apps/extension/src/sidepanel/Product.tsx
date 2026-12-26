@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { DEMO_LINES } from '../../../api/src/catalog';
 import { affiliateNotice, listingUrl, marketplaceForUrl, productLink, promotionLink } from '../../../api/src/winners';
 import { api, type CompareProductRequest, type CompareProductResponse, type ManualOffer } from './api';
-import { COVERAGE_LABELS, MATCH_LABELS, money, shippingLabel, storeName } from './format';
+import { COVERAGE_LABELS, FISCAL_NOTICE, MATCH_LABELS, money, shippingLabel, storeName } from './format';
 import type { OfferCaptureResponse } from '../shared/messages';
 import { activeApi, type Settings } from './storage';
 import { Fields, field, identity, parseEuros } from './Fields';
@@ -120,7 +120,7 @@ export function Manual({ offers, change, catalog = [], expected, quantity }: {
       {quantity && <details>
         <summary>¿Hay cupones o recargos en esta oferta?</summary>
         <label>Total final de la oferta para {quantity} ud. (€)<input name="finalOrder" inputMode="decimal" /></label>
-        <small>Solo para un pedido independiente. Incluye envío, impuestos y descuentos confirmados para esta cantidad. Deja vacío el envío anterior. Válido 15 minutos.</small>
+        <small>Copia el total que muestra el checkout para esta cantidad en un pedido independiente, con envío, cargos y descuentos incluidos. Deja vacío el envío anterior. Válido 15 minutos.</small>
       </details>}
       <label>Origen<select name="origin"><option value="">Desconocido</option><option value="EU">UE</option><option value="non-EU">Fuera de la UE</option></select></label>
       <label className="check"><input type="checkbox" name="prime" /> Requiere Prime</label>
@@ -199,7 +199,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
   return <section className="product">
     <h1>Compara un producto</h1>
     <div className="demo-note" role="note">{data && <>Origen de ofertas: <b>{data.label}</b></>}
-      <span>Nivel fiscal C · Sin estimación aduanera</span>
+      <span>{FISCAL_NOTICE}</span>
     </div>
     <form className="entry" ref={form} onChange={invalidate} onSubmit={e => { e.preventDefault(); void search(offers); }}>
       <input aria-label="Producto" required value={query} onChange={e => setQuery(e.target.value)} placeholder="Nombre, modelo, GTIN o URL" />

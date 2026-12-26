@@ -85,6 +85,7 @@ test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) 
   await expect(summary).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('.cards button.card').first()).toBeVisible();
   await expect(page.getByRole('note')).toContainText('SINTÉTICO');
+  await expect(page.getByRole('note')).toContainText('Nivel fiscal C · Sin cálculo automático de aranceles');
   await expect(page.getByRole('note')).toBeVisible();
 });
 
@@ -240,6 +241,8 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     await page.getByLabel(/Catálogo SINTÉTICO/).check();
     await page.getByRole('button', { name: 'Buscar opción más barata' }).click();
     await expect(page.locator('.winner')).toContainText('3,80');
+    await expect(page.locator('.product').getByRole('note')).toContainText('Nivel fiscal C · Sin cálculo automático de aranceles');
+    await expect(page.locator('.product').getByRole('note')).toContainText('SINTÉTICO');
     expect(calls).toEqual([]);
 
     await page.locator('.server-settings summary').click();

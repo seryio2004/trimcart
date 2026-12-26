@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sumOrderTotals, type CartLine, type CartSnapshot, type MarketplaceId, type PlanSelection, type PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
-import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
+import { COVERAGE_LABELS, FISCAL_NOTICE, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
 import { Product, Manual, OfferGroups } from './Product';
@@ -263,7 +263,7 @@ export function App() {
         <div className="demo-note" role="note">
           {data ? <>Origen de ofertas: <b>{data.label}</b></> :
             snapshot && source !== 'aliexpress' ? 'Carrito de ejemplo · SINTÉTICO' : 'Modo asistido'}
-          <span>Nivel fiscal C · Sin estimación aduanera</span>
+          <span>{FISCAL_NOTICE}</span>
         </div>
         {snapshot && <>
           <CartAudit snapshot={snapshot} source={source} />
@@ -398,9 +398,9 @@ function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: strin
       {partial && <p className="fine">{selected.length === 1 ? 'Falta confirmar el envío de este producto.' :
         `Falta confirmar el envío de ${selected.length - withShip.length} de ${selected.length} productos.`}</p>}
       {withShip.length > 1 && totalShip === undefined && <p className="fine">La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.</p>}
-      {source === 'aliexpress' && selected.length > 0 && <p className="fine">Los importes por artículo son orientativos. Confirma el total con envío y posibles recargos en AliExpress.</p>}
+      {source === 'aliexpress' && selected.length > 0 && <p className="fine">Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.</p>}
       {importCount > 0 && <p className="warn"><Icon name="alert" /><span>
-        <b>Aviso de cargos de importación en {importCount} {importCount === 1 ? 'producto' : 'productos'}.</b> Comprueba el importe en la tienda o busca envío desde la UE.
+        <b>Aviso de cargos de importación en {importCount} {importCount === 1 ? 'producto' : 'productos'}.</b> Es un aviso de la tienda, no un cargo por producto. Compara los gastos estimados en el resumen de cada cesta.
       </span></p>}
     </section>
   );
@@ -483,6 +483,7 @@ function planToMarkdown(plan: PurchasePlan, label?: string): string {
   const lines: string[] = [
     `# TrimCart — Plan recomendado`,
     `- **Total:** ${money(plan.totalCents)} (${STATUS_LABELS[plan.status]})`,
+    `- ${FISCAL_NOTICE}. Comprueba los importes en la tienda.`,
   ];
   if (label) lines.push(`- **Origen de datos:** ${label}`);
   lines.push('');

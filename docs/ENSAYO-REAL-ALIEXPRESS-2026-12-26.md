@@ -4,7 +4,7 @@
 
 ## 1. Resultado
 
-**Se reprodujo dos veces un ahorro de 6,05 € en los gastos de importación cotizados para dos módulos anunciados como BME280 3,3 V sin soldar, al comparar dos unidades de un anuncio con una de cada uno de dos anuncios de vendedores diferentes.**
+**Se observó un ahorro real de cotización de 6,05 € en los gastos de importación estimados al reunir en el anuncio B dos módulos anunciados como BME280 3,3 V sin soldar, frente a repartirlos entre dos anuncios de vendedores distintos. BB se midió una vez; AA y AB, dos veces cada uno.**
 
 La comparación más clara es **BB frente a AB**. El subtotal de mercancías y el envío coinciden exactamente, y la única diferencia de precio mostrada está en los gastos de importación:
 
@@ -13,7 +13,7 @@ La comparación más clara es **BB frente a AB**. El subtotal de mercancías y e
 | BB: 2 unidades del anuncio B | 34,58 € | Gratis | 6,05 € | **40,63 €** |
 | AB: 1 unidad del anuncio A + 1 del B | 34,58 € | Gratis | 12,10 € | **46,68 €** |
 
-La diferencia es **6,05 €**, un 12,96 % del total AB. Este resultado es una prueba de cotización real, no una simulación ni un precio calculado desde la API. Demuestra que la plataforma cobra dos cargos estimados en la combinación de ofertas y solo uno al repetir una de ellas; **no** identifica dos números HS ni verifica la igualdad absoluta de fabricación de ambos módulos. No se debe presentar la diferencia como una validación de dos clasificaciones aduaneras legales distintas.
+La diferencia es **6,05 €**, un 12,96 % del total AB. Este resultado es una prueba de cotización real, no una simulación ni un precio calculado desde la API. El resumen mostraba un importe agregado de importación: 12,10 € en AB y 6,05 € en BB. Que uno sea el doble del otro no revela cuántas líneas se declararon, cómo se agruparon o qué código tenían. No se certificó que los módulos fueran físicamente idénticos. No se debe presentar la diferencia como una validación de dos clasificaciones aduaneras legales distintas.
 
 ## 2. Productos y condiciones
 
@@ -50,7 +50,7 @@ Con la documentación primaria [AEAT sobre comercio electrónico desde julio de 
 
 ## 5. Evidencia y límites de la conclusión
 
-- **Verificado:** dos cotizaciones de importación diferentes y repetibles para el mismo conjunto de unidades de producto anunciado (AA/BB vs AB), a igualdad de subtotal y envío en BB/AB. La diferencia de 6,05 € es el valor de uso demostrado para el comprador que compara estas ofertas, siempre sujeto a que la variante coincida con su necesidad.
+- **Verificado:** AA y AB se reprodujeron en la misma sesión. El contraste con subtotal y envío idénticos es **BB frente a AB**; BB no se repitió. La diferencia de 6,05 € es el valor de uso demostrado para el comprador que compara estas ofertas, siempre sujeto a que la variante coincida con su necesidad.
 - **Verificado por inspección:** los anuncios A y B son multivariante; la opción por defecto era BMP280; se seleccionó BME280 3,3 V en ambos. Las fichas se anuncian bajo la misma categoría comercial superior; ésta por sí sola no predice la agrupación de cargos.
 - **Sin demostrar:** que dos ofertas de un mismo producto tengan distinto número HS/NC/TARIC ni que la diferencia provenga exclusivamente de ese código. Aunque el origen anunciado y la logística sean similares, hay diferentes vendedores y no se conoce el envío/agrupación efectiva. La identidad física de los módulos no se certificó. No se obtuvo una pareja de anuncios del mismo vendedor con identidad inequívoca que permita aislar esa variable. Se priorizó respetar la disponibilidad del operador y no se extendió el ensayo.
 - **Próxima comprobación ideal:** A/C del mismo vendedor y variante, misma logística/origen documentados, comparando AA, AC, CC con repeticiones. Para afirmar cambio de clasificación fiscal exigir código y línea en documentos aduaneros legítimos de ambos anuncios, no una deducción por el precio final.
@@ -61,3 +61,11 @@ Este ensayo es una segunda medición independiente en tiempo y más controlada d
 ## 6. Registro de seguridad y reproducibilidad
 
 La primera visita sin identificar no mostraba importación cuantificada en la cesta (14,19 €, porte gratis); solicitar el desglose exigía identificarse. El usuario resolvió la comprobación de la plataforma e inició sesión directamente. No se recogieron ni compartieron credenciales, domicilios, identificadores de sesión, pagos ni capturas completas del checkout; esta tabla es la transcripción del recuadro Resumen de las siete lecturas, no una captura redaccionada. No se pulsó Realizar pedido, ni se cambió método de pago o datos de cuenta. Se retiraron únicamente las dos líneas temporales. Antes y después del ensayo, la cabecera de la cesta mostraba **13 artículos y 0 seleccionados**. Las preexistentes no se modificaron. No hubo compra.
+
+## 7. Control A/C del mismo vendedor: no ejecutado
+
+En esta revisión no había una sesión autenticada del operador accesible. No se abrió la cesta ni se intentó iniciar sesión; no hay nuevas lecturas, resultados de agrupación ni cambios que restaurar. Las siete filas de §3 pertenecen exclusivamente al ensayo A/B anterior.
+
+**Protocolo pendiente:** identificar dos anuncios distintos de un mismo vendedor, confirmar la misma variante y cantidad por pack, así como origen anunciado, servicio logístico y condiciones promocionales comparables. La etiqueta Choice no acredita por sí sola el origen ni un envío aduanero común. Con la misma sesión, destino peninsular y EUR, leer subtotal, envío, importación estimada y total para A, AA, C, CC, AC y después AA y AC otra vez. Si falta un control necesario, no hay acceso o aparece una verificación, detenerse sin introducir datos personales ni pulsar pedir/pagar. Mantener intacta la selección anterior y retirar solo las líneas temporales.
+
+Tanto si AC muestra el mismo importe de importación como si muestra uno distinto, registrar el importe, no un número de grupos deducido de él. El resultado sería evidencia de cotización, no de códigos arancelarios. **Nivel fiscal C: sin cálculo aduanero automático.**

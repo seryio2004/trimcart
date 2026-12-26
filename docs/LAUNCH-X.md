@@ -1,6 +1,8 @@
 # Kit de lanzamiento para El Reto X (`@adrian_dev`) — TrimCart
 
-> **Tono:** directo, honesto, de builder en público, cifras reales medidas el 14/12/2026 en checkout de AliExpress España, cero humo, cero hashtags de relleno. Cada tuit está verificado en **≤ 280 caracteres** para publicar sin X Premium.
+> **Qué se puede publicar:** las cifras de checkout son cotizaciones manuales reales en España, no compras, ni resultados automáticos de TrimCart. El panel compara importes conocidos; los ejemplos de la extensión llevan la etiqueta **SINTÉTICO**. **Nivel fiscal C:** no se deducen códigos HS/NC/TARIC ni grupos por vendedor.
+>
+> **Contraste con precio y portes controlados (26/12/2026):** BB (dos unidades de B) frente a AB (una de cada anuncio/vendedor). Mismo subtotal **34,58 €**, mismo **envío gratis**; totales **40,63 € frente a 46,68 €**. Los **6,05 € exactos** corresponden íntegramente a la diferencia en «Gastos de importación estimados» (6,05 € frente a 12,10 €). AA y AB se repitieron; BB se leyó una vez. [Tabla de siete lecturas y límites](ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
 
 ---
 
@@ -10,54 +12,49 @@
 ```text
 Para el reto de @adrian_dev:
 
-Pedí 108 € en piezas de AliExpress y aduanas UE me clavó 36,30 € en tasas (6 × 6,05 €).
+Con 108,34 € en piezas, el checkout de AliExpress España me mostró 36,30 € de importación estimada. No hice el pedido.
 
-Así que monté TrimCart: extensión Chrome + servidor MCP open-source que audita tu cesta, evita duplicar tasas y busca alternativas reales.
+Monté TrimCart: extensión de Chrome + servidor MCP de código abierto para comparar ofertas sin inventarse tasas.
 
 Tráiler:
 ```
-*(279 chars)*
 
 ### Tuit 2 (La prueba real en checkout — dato verificable)
 ```text
-Lo más loco que medí en checkout real en España (14/12/2026):
+España, 14/12/2026: dos módulos anunciados como BME280.
 
-2× BME280 en 2 vendedores distintos: 12,09 € de tasas (16,71 € total)
-2× BME280 en el MISMO anuncio: 6,04 € de tasas (10,41 € total)
+Dos vendedores: 16,71 € total; 12,09 € de importación estimada.
+Un anuncio: 10,41 €; 6,04 € de importación.
 
-Mismo sensor. 38 % más barato solo por no partir vendedores.
+Los 6,30 € de diferencia son 6,05 € de importación y 0,25 € de piezas. No vimos códigos HS.
 ```
-*(265 chars)*
 
 ### Tuit 3 (Por qué NO es un wrapper de LLM)
 ```text
 El motor NO usa un LLM para las cuentas.
 
-Un LLM te cambia un ESP32 por un ESP8266, asume Prime y se inventa el envío gratis.
+No quiero que cambie un ESP32 por un ESP8266, asuma Prime ni invente el envío gratis.
 
-@cp/core es TypeScript determinista en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3.3 V, pack ×2 ≠ ×1 y búsqueda beam con 184 tests.
+@cp/core trabaja en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3,3 V y pack ×2 ≠ ×1. Búsqueda acotada. 202 pruebas unitarias/de integración.
 ```
-*(271 chars)*
 
 ### Tuit 4 (Extensión Solo navegador + servidor MCP para agentes)
 ```text
 El mismo motor corre en dos sitios:
 
-1. Extensión Chrome MV3 (Solo navegador): lee tu cesta real de AliExpress España, avisa de tasas UE, captura cualquier ficha en 1 clic (JSON-LD) y enlaza almacenes UE.
+1. Extensión Chrome MV3: lee tu cesta al pedírselo, muestra avisos de importación y captura fichas compatibles. Los enlaces a ofertas UE no certifican el origen.
 2. Servidor MCP (stdio + --extension) para Claude, Cursor y Codex.
 ```
-*(278 chars)*
 
 ### Tuit 5 (Privacidad y transparencia radical)
 ```text
-Reglas de privacidad que no quise romper:
+Privacidad y límites de TrimCart:
 
-- permisos mínimos MV3 (activeTab, scripting, storage, sidePanel)
-- cero cookies, cero scraping masivo, nunca toca checkout ni pagos
-- nivel fiscal C honesto: no se inventa aranceles que no puede probar
-- MIT open-source
+- Permisos MV3 mínimos: activeTab, scripting, storage, sidePanel.
+- No lee cookies ni pulsa pedir o pagar.
+- Nivel fiscal C: no calcula aranceles ni promete que ahorres impuestos. Tú contrastas los totales en el checkout.
+- Código abierto MIT.
 ```
-*(269 chars)*
 
 ### Tuit 6 (Landing + GitHub + CTA)
 ```text
@@ -68,7 +65,15 @@ Landing: <URL_LANDING>
 
 ¿Qué tienda europea añadirías después de AliExpress, eBay UE, Amazon.es y PcComponentes?
 ```
-*(259 chars con dominio corto)*
+
+### Tuit 7 (Control del 26/12 + evidencia para quien quiera reproducirlo)
+```text
+España, 26/12: 2 módulos BME280 3,3 V anunciados. Subtotal 34,58 €, envío gratis en ambas cestas.
+
+2 del anuncio B: 40,63 €. Uno de A y otro de B: 46,68 €. Los 6,05 € de diferencia estaban en la importación estimada. Cotización manual, no compra.
+
+https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md
+```
 
 ---
 
@@ -76,51 +81,42 @@ Landing: <URL_LANDING>
 
 ### Tweet 1 (Hook + native trailer — NO external link)
 ```text
-EU customs now charges ~€6.05 per category on AliExpress orders under €150.
+My AliExpress Spain checkout showed €36.30 in estimated import charges on €108.34 of goods. I didn't place the order.
 
-My €108 electronics cart had €36.30 in import fees.
+I built TrimCart: an open-source Chrome extension + MCP server to compare cart totals. It doesn't calculate customs duties or guarantee tax savings.
 
-So I built TrimCart: an open-source Chrome extension + MCP server that audits your cart and trims wasted fees.
-
-Trailer below:
+Trailer:
 ```
-*(264 chars)*
 
 ### Tweet 2 (Real checkout proof)
 ```text
-The crazy part I measured live at Spain checkout (Dec 14, 2026):
+Spain, Dec 26: two modules advertised as BME280 3.3 V. Same €34.58 subtotal and free shipping.
 
-2× BME280 from 2 sellers: €12.09 in import fees (€16.71 total)
-2× BME280 from the SAME listing: €6.04 in fees (€10.41 total)
-
-Same exact sensor. 38% cheaper just by not splitting sellers.
+Two from one listing: €40.63. One from each of two sellers: €46.68. All €6.05 of the gap was in quoted import charges. Manual checkout test, no order; no HS codes observed.
 ```
-*(261 chars)*
 
 ### Tweet 3 (Deterministic core, not an LLM wrapper)
 ```text
-I didn't let an LLM do the math.
+No LLM does the math. I want to compare ESP32 with ESP32, not ESP8266, without assuming Prime or free shipping.
 
-LLMs swap an ESP32 for an ESP8266, assume Prime, and hallucinate €0 shipping.
-
-@cp/core is deterministic TypeScript in integer cents: missing shipping ≠ €0, 5V ≠ 3.3V, pack ×2 ≠ ×1, beam search, 184 unit tests + 11 Chromium E2E.
+@cp/core uses integer cents: missing shipping ≠ €0, 5 V ≠ 3.3 V, a two-pack ≠ one. Bounded beam search on large carts; 202 unit/integration tests.
 ```
-*(275 chars)*
 
 ### Tweet 4 (Chrome MV3 + MCP + Privacy + Repo)
 ```text
-Same engine runs in two places:
-- Chrome MV3 extension (zero-setup local mode, activeTab only, 0 cookies, 1-click JSON-LD offer capture)
-- stdio MCP server (--extension bridge) for Claude, Cursor & Codex
+Same engine in two places:
+- Chrome MV3: zero-setup local mode, activeTab read, no cookies, offer capture from supported product pages.
+- stdio MCP server (--extension bridge) for Claude, Cursor & Codex.
 
-MIT open-source:
+Open source (MIT):
 https://github.com/seryio2004/trimcart
 ```
-*(266 chars)*
 
 ---
 
 ## 3. Activos generados para el Reto X
+
+Las rutas de vídeo y landing son de producción local, no entregables de este repositorio. Antes de publicar, revisar los rótulos y la locución con el mismo criterio que el hilo: «cotización», no «pagué», y ninguna tarifa fija deducida por vendedor. Comprobar también en el borrador de X los enlaces y el límite de caracteres antes de publicar. Una cifra histórica no es un resultado automático del panel.
 
 | Activo | Ruta | Uso |
 | --- | --- | --- |
@@ -138,12 +134,13 @@ https://github.com/seryio2004/trimcart
 - **Description:** `Open-source Chrome MV3 extension + MCP server that audits AliExpress Spain carts, flags EU import fees, and compares verified offers in integer cents.`
 - **Website:** URL donde despliegues `landing/` (Cloudflare Pages / GitHub Pages).
 - **Topics:** `chrome-extension`, `mcp`, `aliexpress`, `price-comparison`, `eu-customs`, `typescript`, `open-source`
-- **Social Preview:** subir `landing/assets/og-trimcart.png` en *Settings → General → Social preview*.
+- **Social Preview:** tras comprobar sus cifras y rótulos, subir `landing/assets/og-trimcart.png` en *Settings → General → Social preview*.
 
 ---
 
 ## 5. Checklist antes de publicar
 
+- [ ] Distinguir en pantalla la demo SINTÉTICA del ensayo manual; no ilustrar la cifra real como si la hubiera descubierto el panel. No publicar materiales cuya versión no se haya revisado.
 - [ ] Adjuntar `trailer/salida/trimcart-trailer.mp4` al Tuit 1 (y `trailer/salida/portada-x.png` si el editor de X permite elegir portada).
 - [ ] (Opcional) Si quieres versión con voz en off como SynthDojo/Gantry, ejecutar `ELEVENLABS_API_KEY=... node trailer/scripts/voz.mjs graba` y remezclar/re-renderizar con `trailer/scripts/musica.py` + `trailer/scripts/pelicula.sh`.
 - [ ] Desplegar `landing/` y sustituir `<URL_LANDING>` en el Tuit 6 y en los `og:url` / `canonical` si usas dominio propio.
