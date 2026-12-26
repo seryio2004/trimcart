@@ -2,6 +2,8 @@
 
 > **Qué se puede publicar:** las cifras de checkout son cotizaciones manuales reales en España, no compras, ni resultados automáticos de TrimCart. El panel compara importes conocidos; los ejemplos de la extensión llevan la etiqueta **SINTÉTICO**. **Nivel fiscal C:** no se deducen códigos HS/NC/TARIC ni grupos por vendedor.
 >
+> **Producto:** combo de extensión Chrome, motor determinista, MCP y agente de IA externo que puede asistir con fichas y cotizaciones visibles autorizadas. El MCP no navega por sí solo. La verificación automatizada extremo a extremo de candidatos y checkout todavía no está acreditada. [Prueba real de búsqueda](ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md): 18 referencias, 3 candidatos automáticos, 0 equivalencias y ahorros confirmados. En la cesta autenticada de 10 líneas llegaron otros 3 candidatos: el agente verificó que el mínimo era DHT11 y la variante DHT22 era distinta de la original; no se cotizó una sustitución no equivalente.
+>
 > **Contraste con precio y portes controlados (26/12/2026):** BB (dos unidades de B) frente a AB (una de cada anuncio/vendedor). Mismo subtotal **34,58 €**, mismo **envío gratis**; totales **40,63 € frente a 46,68 €**. Los **6,05 € exactos** corresponden íntegramente a la diferencia en «Gastos de importación estimados» (6,05 € frente a 12,10 €). AA y AB se repitieron; BB se leyó una vez. [Tabla de siete lecturas y límites](ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
 
 ---
@@ -35,15 +37,14 @@ El motor NO usa un LLM para las cuentas.
 
 No quiero que cambie un ESP32 por un ESP8266, asuma Prime ni invente el envío gratis.
 
-@cp/core trabaja en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3,3 V y pack ×2 ≠ ×1. Búsqueda acotada. 202 pruebas unitarias/de integración.
+@cp/core trabaja en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3,3 V y pack ×2 ≠ ×1. Búsqueda acotada. 203 pruebas unitarias/de integración.
 ```
 
 ### Tuit 4 (Extensión Solo navegador + servidor MCP para agentes)
 ```text
-El mismo motor corre en dos sitios:
+Combo extensión + agente + MCP:
 
-1. Extensión Chrome MV3: lee tu cesta al pedírselo, muestra avisos de importación y captura fichas compatibles. Los enlaces a ofertas UE no certifican el origen.
-2. Servidor MCP (stdio + --extension) para Claude, Cursor y Codex.
+Chrome MV3 lee tu cesta bajo gesto y captura fichas compatibles. MCP (stdio + --extension) da al agente resultados del motor. El agente puede contrastar fichas con permiso. Los enlaces UE no certifican origen; la revisión aún es asistida.
 ```
 
 ### Tuit 5 (Privacidad y transparencia radical)
@@ -75,6 +76,13 @@ España, 26/12: 2 módulos BME280 3,3 V anunciados. Subtotal 34,58 €, envío g
 https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md
 ```
 
+### Tuit 8 (Alcance de la búsqueda real de catálogo)
+```text
+Prueba real de catálogo: 18 referencias, 3 candidatos automáticos, 0 equivalencias acreditadas. La API devolvió un error y omitió 16 líneas por pausa.
+
+La búsqueda es real; el agente ayuda a verificar variante, pack y cotización. El ahorro automático aún no está probado.
+```
+
 ---
 
 ## 2. Alternativa en inglés (alcance internacional)
@@ -99,17 +107,24 @@ Two from one listing: €40.63. One from each of two sellers: €46.68. All €6
 ```text
 No LLM does the math. I want to compare ESP32 with ESP32, not ESP8266, without assuming Prime or free shipping.
 
-@cp/core uses integer cents: missing shipping ≠ €0, 5 V ≠ 3.3 V, a two-pack ≠ one. Bounded beam search on large carts; 202 unit/integration tests.
+@cp/core uses integer cents: missing shipping ≠ €0, 5 V ≠ 3.3 V, a two-pack ≠ one. Bounded beam search on large carts; 203 unit/integration tests.
 ```
 
 ### Tweet 4 (Chrome MV3 + MCP + Privacy + Repo)
 ```text
-Same engine in two places:
-- Chrome MV3: zero-setup local mode, activeTab read, no cookies, offer capture from supported product pages.
-- stdio MCP server (--extension bridge) for Claude, Cursor & Codex.
+Chrome MV3 + external AI agent + stdio MCP:
+- Zero-setup browser mode, activeTab, no cookies.
+- MCP (--extension) shares results. An authorized agent can review offers and checkout quotes; still assisted, not automatic.
 
-Open source (MIT):
+MIT:
 https://github.com/seryio2004/trimcart
+```
+
+### Tweet 5 (Real catalogue coverage)
+```text
+Real API test: 18 public listings, 3 automatic candidates, 0 verified equivalents. One error; 16 lines skipped during cooldown. Agent-assisted offer verification is the next step. No end-to-end automatic savings proven.
+
+https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md
 ```
 
 ---
@@ -140,6 +155,7 @@ Las rutas de vídeo y landing son de producción local, no entregables de este r
 
 ## 5. Checklist antes de publicar
 
+- [ ] Explicar el flujo agente + extensión + MCP como asistido; no atribuir al motor una búsqueda o una comprobación realizada por el agente.
 - [ ] Distinguir en pantalla la demo SINTÉTICA del ensayo manual; no ilustrar la cifra real como si la hubiera descubierto el panel. No publicar materiales cuya versión no se haya revisado.
 - [ ] Adjuntar `trailer/salida/trimcart-trailer.mp4` al Tuit 1 (y `trailer/salida/portada-x.png` si el editor de X permite elegir portada).
 - [ ] (Opcional) Si quieres versión con voz en off como SynthDojo/Gantry, ejecutar `ELEVENLABS_API_KEY=... node trailer/scripts/voz.mjs graba` y remezclar/re-renderizar con `trailer/scripts/musica.py` + `trailer/scripts/pelicula.sh`.

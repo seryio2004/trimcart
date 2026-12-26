@@ -4,7 +4,9 @@
 
 *Panel ilustrado: las cifras proceden de una comparación manual de checkout del 14/12/2026, no de una búsqueda automática en la extensión.*
 
-TrimCart compara una cesta de AliExpress España o un producto individual en euros. El panel de Chrome muestra alternativas, costes pendientes y una lista de compra por tienda. Tú revisas las ofertas y haces cualquier cambio en la tienda. La extensión nunca modifica la cesta ni inicia pedidos o pagos.
+**TrimCart está diseñado como un combo de agente de IA + extensión de Chrome + servidor MCP**, con el mismo motor determinista de comparación en céntimos. La extensión lee una cesta de AliExpress España o un producto individual en euros bajo tu acción; muestra candidatos, costes pendientes y una lista de compra por tienda. El MCP permite consultar los resultados y comparar referencias y ofertas que un asistente aporta. Un agente con acceso autorizado a un navegador **puede ayudarte a buscar y contrastar fichas y cotizaciones visibles**, incluso si el catálogo no devuelve suficientes datos. Tú autorizas y revisas cualquier acción sobre la tienda. La extensión y el MCP no modifican tu cesta ni inician pedidos o pagos.
+
+**Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. La integración automática de esas evidencias de navegador y catálogo está pendiente.
 
 **Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
 
@@ -13,6 +15,7 @@ TrimCart compara una cesta de AliExpress España o un producto individual en eur
 | Leer la cesta, comparar ofertas manuales o probar el ejemplo | [Extensión](#instalar-la-extensión) | Nada |
 | Buscar en catálogos de AliExpress o eBay sin asistente | [API local](#api-local-sin-mcp) y [credenciales](#proveedores-opcionales) del comercio | Conexión en el panel |
 | Consultar desde un asistente la última cesta del panel | [MCP con puente](#mcp-con-puente-a-chrome) | `--extension` y conexión en el panel |
+| Contrastar candidatos con ayuda de un agente | [Flujo agente + extensión](#flujo-agente--extensión) | MCP opcional y acceso autorizado a las fichas visibles |
 | Comparar productos que das al asistente sin abrir Chrome | [MCP independiente](#mcp-independiente) | Cliente MCP por stdio |
 
 > **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas compatibles en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática desde la extensión en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.
@@ -54,6 +57,8 @@ El 26/12/2026, en España peninsular, se compararon dos formas de pedir dos mód
 | AB: una de A y una de B | 34,58 € | Gratis | 12,10 € | 46,68 € |
 
 **6,05 € menos en la cotización real de importación**, con el mismo subtotal y los mismos portes. Fue una comparación manual antes de pagar, independiente de la extensión. No se compró nada. No se observaron códigos HS/NC/TARIC ni se aisló el efecto del vendedor, del anuncio o del envío. **Nivel fiscal C:** TrimCart compara costes disponibles; no calcula aranceles ni garantiza ese ahorro en otra cesta. [Siete lecturas, variantes y límites](docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
+
+**Búsqueda automática real, prueba independiente:** TrimCart consultó la API oficial con 18 referencias de anuncios públicos. Un resultado devolvió tres candidatos; ninguno pudo acreditar equivalencia de variante/pack/estado y coste final. El segundo intento recibió un error, y las otras 16 líneas no se consultaron por la pausa prevista. En una cesta autenticada de 10 líneas se encontraron tres candidatos adicionales: los mínimos anunciados resultaron ser DHT11, no el DHT22 original, y la revisión por agente descartó las placas DHT22 de variante distinta. Por tanto, sigue sin demostrarse el ahorro automático extremo a extremo. [Informe reproducible de búsqueda y límites](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
 
 Las ilustraciones del ensayo anterior (14/12) muestran dos unidades anunciadas como BME280; la diferencia total cotizada era 6,30 € (6,05 € de importación y 0,25 € de mercancía). No acreditan la identidad física de los módulos ni una detección automática del ahorro. [Tabla histórica T2/T3](docs/discovery.md#81-resultados-medidos-eur).
 
@@ -149,6 +154,15 @@ El proceso MCP puede servir también la API. **Detén la API independiente** con
 ```
 
 El puente escucha en `127.0.0.1:8787`. Para elegir otro puerto añade `"env": {"ALICART_PORT": "8788"}` como propiedad de `trimcart` junto a `args` y ajusta la dirección del panel. El resultado se guarda en memoria hasta cinco minutos, hasta que otra cesta lo sustituya o hasta que termine el proceso. Los datos que ya haya recibido el asistente se rigen por la configuración de tu cliente.
+
+## Flujo agente + extensión
+
+1. **Captura:** selecciona las líneas de AliExpress con Chrome y pulsa TrimCart. Comprueba identidad, variante y cantidades. Activa el puente MCP o una API con credenciales propias solamente si deseas compartir la captura con el servidor local.
+2. **Descubrimiento:** el motor consulta los catálogos configurados. El asistente puede usar `analyze_cart` con las líneas comerciales verificadas para consultar candidatos y cobertura, o `get_optimized_cart` para el último resultado del panel. Si un catálogo no sirve, el agente puede ayudarte a buscar anuncios públicamente visibles; estos últimos son candidatos descubiertos por el agente, no por el catálogo de TrimCart.
+3. **Verificación:** con acceso explícitamente autorizado a un navegador, el agente o tú podéis comprobar que las referencias y variantes, pack, estado, cantidad, disponibilidad, precio y portes coinciden. En la extensión usa **Revisar oferta del catálogo** o **Añadir oferta manual**, o suministra los datos comprobados al MCP. Un candidato sin evidencia sigue siendo incierto. El MCP no tiene navegador propio.
+4. **Cotización:** las herramientas `assist_aliexpress`, `open_aliexpress_review` y `get_aliexpress_review` apoyan una revisión de totales observados en el checkout, sin comprar. Compara los mismos productos/cantidades y contexto de entrega antes de decidir. No se imputan códigos HS ni se garantiza ahorro fiscal. **Nivel fiscal C.**
+
+El puente comparte el último resultado durante cinco minutos, no una captura completa de fichas ni una verificación automática de su identidad. Todavía no hay un traspaso extremo a extremo de la evidencia de navegador al MCP/panel sin intervención. [Ensayo real y próximos pasos](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
 
 ## MCP independiente
 

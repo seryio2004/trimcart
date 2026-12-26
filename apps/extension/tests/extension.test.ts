@@ -10,6 +10,9 @@ function mockAliExpressDom(opts: {
     title: string;
     href: string;
     storeHref?: string;
+    rowStoreHref?: string;
+    groupRowStoreHrefs?: string[];
+    groupHeaderHrefs?: string[];
     sku?: string;
     price?: string;
     qty?: string;
@@ -25,10 +28,22 @@ function mockAliExpressDom(opts: {
   });
 
   const productNodes = (opts.products ?? []).map(p => {
-    const shopNode = p.storeHref
-      ? { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.storeLink ? makeEl('', { href: p.storeHref! }) : null) }
-      : null;
+    const storeLink = (href: string, row: boolean) => makeEl('', { href }, {
+      closest: (sel: string) => row && sel === ALIEXPRESS_SELECTORS.line ? {} : null,
+    });
+    const rowLinks = p.rowStoreHref ? [storeLink(p.rowStoreHref, true)] : [];
+    const groupLinks = [
+      ...(p.storeHref ? [storeLink(p.storeHref, false)] : []),
+      ...(p.groupHeaderHrefs ?? []).map(href => storeLink(href, false)),
+      ...(p.groupRowStoreHrefs ?? []).map(href => storeLink(href, true)),
+      ...rowLinks,
+    ];
+    const shopNode = groupLinks.length ? {
+      querySelector: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? groupLinks[0] : null,
+      querySelectorAll: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? groupLinks : [],
+    } : null;
     return {
+      querySelectorAll: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? rowLinks : [],
       closest: (sel: string) => (sel === ALIEXPRESS_SELECTORS.shopGroup ? shopNode : null),
       querySelector: (sel: string) => {
         if (sel === ALIEXPRESS_SELECTORS.titleLink) return makeEl(p.title, { href: p.href });
@@ -141,6 +156,26 @@ describe('adaptador de carrito', () => {
       restore();
     }
   });
+  it('no atribuye a toda una agrupación logística la primera tienda de otra fila', () => {
+    const row = { title: 'SINTÉTICO', href: 'https://es.aliexpress.com/item/123.html', qty: '1', checked: true };
+    const a = 'https://www.aliexpress.com/store/111';
+    const b = 'https://www.aliexpress.com/store/222';
+    const restore = mockAliExpressDom({ products: [
+      { ...row, rowStoreHref: a, groupRowStoreHrefs: [a, b] },
+      { ...row, rowStoreHref: b, groupRowStoreHrefs: [a, b] },
+      { ...row, groupRowStoreHrefs: [a, b] },
+      { ...row, groupRowStoreHrefs: [a] },
+      { ...row, groupHeaderHrefs: [a], groupRowStoreHrefs: [a] },
+      { ...row, groupHeaderHrefs: [a], groupRowStoreHrefs: [b] },
+      { ...row, rowStoreHref: 'https://example.invalid/store/333', groupRowStoreHrefs: [a] },
+    ] });
+    try {
+      const result = captureAliExpressCart(ALIEXPRESS_SELECTORS);
+      if (result.kind !== 'ok') throw Error(result.kind);
+      expect(result.lines.map(l => l.sellerId)).toEqual(['111', '222', undefined, undefined, '111', undefined, undefined]);
+    } finally { restore(); }
+  });
+
   it('no interpreta USD u otras divisas como euros (precio ausente)', () => {
     const restore = mockAliExpressDom({
       products: [
