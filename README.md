@@ -1,33 +1,37 @@
 # TrimCart
 
-![TrimCart — Ilustración del panel (Nivel fiscal C) y de las cotizaciones históricas del 14/12/2026](docs/trimcart-hero.png)
+**English** · [Español](README.es.md)
 
-*Panel ilustrado: las cifras proceden de una comparación manual de checkout del 14/12/2026, no de una búsqueda automática en la extensión.*
+![TrimCart — Your AliExpress cart, for less](docs/trimcart-hero-en.png)
 
-**TrimCart está diseñado como un combo de agente de IA + extensión de Chrome + servidor MCP**, con el mismo motor determinista de comparación en céntimos. La extensión lee una cesta de AliExpress España o un producto individual en euros bajo tu acción; muestra candidatos, costes pendientes y una lista de compra por tienda. El MCP permite consultar los resultados y comparar referencias y ofertas que un asistente aporta. Un agente con acceso autorizado a un navegador **puede ayudarte a buscar y contrastar fichas y cotizaciones visibles**, incluso si el catálogo no devuelve suficientes datos. Tú autorizas y revisas cualquier acción sobre la tienda. La extensión y el MCP no modifican tu cesta ni inician pedidos o pagos.
+*Illustration: the figures come from a manual checkout comparison on 26 Dec 2026, not from an automatic search in the extension.*
 
-**Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. El puente ya conserva la procedencia de los candidatos por línea y permite contrastar los datos aportados por un agente; falta automatizar y validar el ciclo completo de la cotización.
+**TrimCart is designed as a combination of AI agent + Chrome extension + MCP server**, sharing one deterministic engine that compares in cents. The extension reads an AliExpress Spain basket, or a single product, in euros when you ask it to. It shows candidates, pending costs and a shopping list for each store. MCP lets an assistant query the results and compare references and offers it supplies. An agent with authorised access to a browser **can help you find and check visible product pages and quotes**, even when the catalogue doesn't return enough data. You authorise and review any action in the store. The extension and MCP don't modify your basket and don't start orders or payments.
 
-**Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
+**Current status:** the combined flow is assisted. MCP doesn't browse on its own, and the extension doesn't automatically verify every variant, availability, shipping cost or checkout total. The bridge now keeps where each line's candidates came from and lets you check data supplied by an agent. Automating and validating the full quote cycle is still pending.
 
-| Qué quieres hacer | Qué necesitas | Qué debes activar |
+**The extension is all you need to get started.** The API and the MCP server are optional. The default mode is **Browser only**, including when you upgrade from a version that only stored the server address.
+
+> **Language:** the panel follows Chrome's language: Spanish if Chrome is in Spanish, English otherwise. TrimCart works with AliExpress Spain and prices in euros.
+
+| What you want to do | What you need | What to turn on |
 | --- | --- | --- |
-| Leer la cesta, comparar ofertas manuales o probar el ejemplo | [Extensión](#instalar-la-extensión) | Nada |
-| Buscar en catálogos de AliExpress o eBay sin asistente | [API local](#api-local-sin-mcp) y [credenciales](#proveedores-opcionales) del comercio | Conexión en el panel |
-| Consultar desde un asistente la última cesta del panel | [MCP con puente](#mcp-con-puente-a-chrome) | `--extension` y conexión en el panel |
-| Contrastar candidatos con ayuda de un agente | [Flujo agente + extensión](#flujo-agente--extensión) | MCP opcional y acceso autorizado a las fichas visibles |
-| Comparar productos que das al asistente sin abrir Chrome | [MCP independiente](#mcp-independiente) | Cliente MCP por stdio |
+| Read your basket, compare manual offers or try the example | [Extension](#install-the-extension) | Nothing |
+| Search the AliExpress or eBay catalogues without an assistant | [Local API](#local-api-without-mcp) and store [credentials](#optional-providers) | Connection in the panel |
+| Ask an assistant about the panel's latest basket | [MCP with the Chrome bridge](#mcp-with-the-chrome-bridge) | `--extension` and connection in the panel |
+| Check candidates with an agent's help | [Agent + extension flow](#agent--extension-flow) | Optional MCP and authorised access to the visible product pages |
+| Compare products you give the assistant, without opening Chrome | [Standalone MCP](#standalone-mcp) | An MCP client over stdio |
 
-> **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas compatibles en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática desde la extensión en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.
+> **Do I need API keys today?** In **Browser only** you need no keys and no server to read your AliExpress basket, capture supported product pages in one click or compare manual offers. **For now**, automatic search from the extension in the AliExpress (and eBay) catalogues **does require** applying for your own API keys and running the local API.
 >
-> **★ Meta — 100 estrellas en GitHub:** si el repositorio llega a **100 ★**, me plantearé subir TrimCart a la Chrome Web Store y alojar la API en mi servidor para que nadie tenga que solicitar su propia API de AliExpress.
+> **★ Goal — 100 GitHub stars:** if the repository reaches **100 ★**, I'll consider publishing TrimCart on the Chrome Web Store and hosting the API on my server, so nobody has to apply for their own AliExpress API access.
 
-## Instalar la extensión
+## Install the extension
 
-Necesitas **Chrome de escritorio 116 o superior**. Elige **una** vía:
+You need **desktop Chrome 116 or later**. Choose **one** route:
 
-- **Ya tienes el ZIP de la extensión:** extrae `comparador-precios-extension.zip` en una carpeta permanente. No necesitas Node, un servidor ni claves. Usa la carpeta extraída en el paso de Chrome.
-- **Partes del código (también en Windows/PowerShell):** instala Git, Node.js **24.x** y npm. Desde una terminal ejecuta:
+- **You already have the extension ZIP:** extract `comparador-precios-extension.zip` into a permanent folder. You don't need Node, a server or keys. Use the extracted folder in the Chrome step.
+- **You're starting from the code (Windows/PowerShell too):** install Git, Node.js **22 or later** and npm. In a terminal, run:
 
 ```bash
 git clone https://github.com/seryio2004/trimcart.git
@@ -36,170 +40,170 @@ npm ci
 npm run build -w apps/extension
 ```
 
-Si ya tienes el repositorio, abre la terminal en la raíz (donde está `package-lock.json`) y ejecuta solo los dos comandos de npm. El resultado debe incluir **`apps/extension/dist/manifest.json`**. La compilación no deja un servidor abierto.
+If you already have the repository, open the terminal in its root (where `package-lock.json` is) and run only the two npm commands. The result must include **`apps/extension/dist/manifest.json`**. The build doesn't leave a server running.
 
-**Cargar y comprobar en Chrome:**
+**Load it and check it in Chrome:**
 
-1. Escribe `chrome://extensions` en la barra de direcciones y activa **Modo desarrollador**.
-2. Pulsa **Cargar descomprimida** y selecciona **`apps/extension/dist/`** (en Windows, `apps\extension\dist`) o la carpeta extraída del ZIP que contiene directamente `manifest.json`. No selecciones el ZIP, la raíz del repo ni `apps/extension/src/`.
-3. En el menú de extensiones de Chrome, fija **TrimCart**. Abre una pestaña web normal, no `chrome://extensions`, y pulsa el icono. Se abre el panel lateral en **Solo navegador**.
-4. **Prueba sin cuenta ni tienda:** pulsa **Usar carrito de ejemplo**. El panel debe mostrar **SINTÉTICO**, un total en euros y propuestas. Eso valida el arranque local, no una cotización real de AliExpress. Para una cesta tuya, sigue [Comparar una cesta](#comparar-una-cesta).
+1. Type `chrome://extensions` in the address bar and turn on **Developer mode**.
+2. Click **Load unpacked** and select **`apps/extension/dist/`** (on Windows, `apps\extension\dist`), or the folder extracted from the ZIP that directly contains `manifest.json`. Don't select the ZIP, the repo root or `apps/extension/src/`.
+3. In Chrome's extensions menu, pin **TrimCart**. Open a normal web tab, not `chrome://extensions`, and click the icon. The side panel opens in **Browser only**.
+4. **Try it without an account or a store:** click **Use example cart**. The panel should show **SYNTHETIC**, a total in euros and proposals. That checks that it runs locally, not a real AliExpress quote. For your own basket, follow [Compare a basket](#compare-a-basket).
 
-**Durante el desarrollo:** `npm run dev:ext` recompila al guardar (no es un servidor web). Tras cada cambio pulsa **Recargar** en la tarjeta de la extensión y vuelve a abrir el panel. Para crear tu propio ZIP ejecuta `npm run package` desde la raíz: produce `comparador-precios-extension.zip` junto a `package.json`, sin API ni MCP. Para compilar también el MCP, usa `npm run build`.
+**During development:** `npm run dev:ext` rebuilds on save (it isn't a web server). After each change, click **Reload** on the extension card and reopen the panel. To create your own ZIP, run `npm run package` from the root: it produces `comparador-precios-extension.zip` next to `package.json`, without the API or MCP. To build MCP too, use `npm run build`.
 
-## Qué se midió en AliExpress
+## What was measured on AliExpress
 
-El 26/12/2026, en España peninsular, se compararon dos formas de pedir dos módulos anunciados como BME280 3,3 V sin soldar. **BB** reúne ambas unidades en el anuncio B; **AB** reparte las unidades entre dos anuncios de vendedores distintos.
+On 26 Dec 2026, in mainland Spain, we compared two ways of ordering two modules advertised as BME280 3.3 V, unsoldered. **BB** takes both units from listing B. **AB** splits them between two listings from different sellers.
 
-| Cotización del checkout | Subtotal | Envío | Gastos de importación estimados | Total |
+| Checkout quote | Subtotal | Shipping | Estimated import charges | Total |
 | --- | ---: | ---: | ---: | ---: |
-| BB: dos unidades de B | 34,58 € | Gratis | 6,05 € | 40,63 € |
-| AB: una de A y una de B | 34,58 € | Gratis | 12,10 € | 46,68 € |
+| BB: two units from B | €34.58 | Free | €6.05 | €40.63 |
+| AB: one from A and one from B | €34.58 | Free | €12.10 | €46.68 |
 
-**6,05 € menos en la cotización real de importación**, con el mismo subtotal y los mismos portes. Fue una comparación manual antes de pagar, independiente de la extensión. No se compró nada. No se observaron códigos HS/NC/TARIC ni se aisló el efecto del vendedor, del anuncio o del envío. **Nivel fiscal C:** TrimCart compara costes disponibles; no calcula aranceles ni garantiza ese ahorro en otra cesta. [Siete lecturas, variantes y límites](docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
+**€6.05 less in the real import quote**, with the same subtotal and the same shipping. It was a manual comparison before payment, independent of the extension. Nothing was bought. No HS/CN/TARIC codes were observed, and the effect of the seller, the listing or the shipment wasn't isolated. **Tax level C:** TrimCart compares available costs. It doesn't calculate duties or guarantee this saving in another basket. [Seven readings, variants and limits (in Spanish)](docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
 
-**Búsqueda automática real, prueba independiente:** TrimCart consultó la API oficial con 18 referencias de anuncios públicos. Un resultado devolvió tres candidatos; ninguno pudo acreditar equivalencia de variante/pack/estado y coste final. El segundo intento recibió un error, y las otras 16 líneas no se consultaron por la pausa prevista. En una cesta autenticada de 10 líneas se encontraron tres candidatos adicionales: los mínimos anunciados resultaron ser DHT11, no el DHT22 original, y la revisión por agente descartó las placas DHT22 de variante distinta. Por tanto, sigue sin demostrarse el ahorro automático extremo a extremo. [Informe reproducible de búsqueda y límites](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
+**Real automatic search, a separate test:** TrimCart queried the official API with 18 references from public listings. One query returned three candidates, none of which could be confirmed as equivalent in variant, pack, condition and final cost. The second attempt got an error, and the other 16 lines weren't queried because of the planned pause. In a signed-in basket of 10 lines, three more candidates turned up: the lowest advertised prices were for DHT11, not the original DHT22, and the agent's review ruled out DHT22 boards of a different variant. End-to-end automatic savings therefore remain unproven. [Reproducible search report and limits (in Spanish)](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
 
-Las ilustraciones del ensayo anterior (14/12) muestran dos unidades anunciadas como BME280; la diferencia total cotizada era 6,30 € (6,05 € de importación y 0,25 € de mercancía). No acreditan la identidad física de los módulos ni una detección automática del ahorro. [Tabla histórica T2/T3](docs/discovery.md#81-resultados-medidos-eur).
+An earlier test (14 Dec) showed a total difference of €6.30 between two units from one listing and one from each seller: €6.05 in import charges and €0.25 in goods. It doesn't prove the physical identity of the modules or that the savings were detected automatically. [Historical table T2/T3 (in Spanish)](docs/discovery.md#81-resultados-medidos-eur).
 
-![Cotizaciones manuales históricas T3 y T2 del 14/12: 6,30 € de diferencia total, 6,05 € en la importación estimada; Nivel fiscal C](docs/trimcart-customs.png)
+![Manual quotes from 26 Dec 2026: €46.68 from two sellers and €40.63 from one listing, with the same subtotal and free shipping; Tax level C](docs/trimcart-customs-en.png)
 
-## Solo navegador
+## Browser only
 
-En este modo el panel ejecuta el motor en Chrome sin contactar con la API ni con MCP. Visitar tiendas y abrir enlaces sí requiere conexión a internet.
+In this mode the panel runs the engine inside Chrome without contacting the API or MCP. Visiting stores and opening links still needs an internet connection.
 
-### Comparar una cesta
+### Compare a basket
 
-1. Abre [el carrito de AliExpress España](https://es.aliexpress.com/p/shoppingcart/index.html), selecciona los productos y espera a que se carguen. Pulsa el icono de TrimCart en esa pestaña para conceder acceso puntual e iniciar la lectura.
-2. En **Productos** revisa selección, cantidad, variante, vendedor y portes. Bloquea las líneas que quieras conservar. En **Preferencias** puedes ajustar tiendas, Prime, almacenes UE, valoración, fecha límite y ahorro mínimo.
-3. En cada artículo seleccionado pulsa **Completar datos del producto**. Revisa el precio unitario y rellena GTIN o marca y MPN, unidades por pack y estado. La variante capturada se conserva. Puedes añadir atributos como `color=azul; talla=M`. **Restaurar datos capturados** deshace esa edición.
-4. Abre **Añadir oferta manual**. Pega la URL HTTPS o, en una ficha de la misma ventana, pulsa el icono y elige **Capturar oferta de esta pestaña**. Con proveedores activos, **Revisar oferta del catálogo** permite partir de un anuncio. Contrasta los datos en la tienda, incluida la variante con las mismas claves que el original (por ejemplo `sku=azul`). Pulsa **Guardar y recalcular**.
-5. En **Propuestas** revisa la combinación, las tiendas consultadas y los enlaces. Si cambias la cesta en la tienda, vuelve a su pestaña y pulsa **Volver a optimizar**. La nueva captura sustituye las ediciones, ofertas, totales y bloqueos anteriores.
+1. Open [the AliExpress Spain cart](https://es.aliexpress.com/p/shoppingcart/index.html), select the products and wait for them to load. Click the TrimCart icon on that tab to grant one-time access and start reading.
+2. In **Products**, review selection, quantity, variant, seller and shipping. Lock the lines you want to keep. In **Preferences** you can adjust stores, Prime, EU warehouses, rating, deadline and minimum savings.
+3. On each selected item, click **Complete product details**. Check the unit price and fill in the GTIN, or brand and MPN, plus units per pack and condition. The captured variant is kept. You can add attributes such as `color=blue; size=M`. **Restore captured data** undoes that edit.
+4. Open **Add manual offer**. Paste the HTTPS URL or, on a product page in the same window, click the icon and choose **Capture offer from this tab**. With active providers, **Review catalogue offer** lets you start from a listing. Check the details in the store, including the variant, using the same keys as the original (for example `sku=blue`). Click **Save and recalculate**.
+5. In **Proposals**, review the combination, the stores searched and the links. If you change the basket in the store, go back to its tab and click **Optimise again**. The new capture replaces previous edits, offers, totals and locks.
 
-#### Confirmar costes en una cesta de AliExpress
+#### Confirm costs in an AliExpress basket
 
-- **Pedido independiente**. Introduce el envío total para la cantidad indicada solo cuando el precio por unidad multiplicado por la cantidad más esos portes cubra el coste completo. Confirma los portes gratuitos con `0`. La lectura de portes por línea es informativa.
-- **Portes compartidos, cupones o importación**. Tras completar los originales, abre **Confirmar total de la cesta** bajo la auditoría. Introduce el total final en euros de la selección con todos los descuentos y cargos incluidos. Si queda un recargo desconocido, deja el total pendiente. Cada cambio de datos del original invalida esta referencia.
-- **Alternativa con precio final distinto**. En el formulario de la oferta deja vacío el envío, indica el precio unitario y abre **¿Hay cupones o recargos en esta oferta?**. Introduce el total final para toda la cantidad. Usa solo condiciones disponibles para ese pedido independiente. Evita aplicar el mismo cupón de un solo uso en varias ofertas.
+- **Separate order**. Enter the total shipping for the quantity shown only when unit price times quantity plus that shipping covers the full cost. Confirm free shipping with `0`. Per-line shipping read from the page is for information only.
+- **Shared shipping, coupons or import charges**. After completing the original items, open **Confirm basket total** below the audit. Enter the final total in euros for the selection, with every discount and charge included. If any charge is still unknown, leave the total pending. Any change to the original's details invalidates this reference.
+- **Alternative with a different final price**. In the offer form, leave shipping empty, enter the unit price and open **Any coupons or surcharges on this offer?**. Enter the final total for the whole quantity. Only use conditions available to that separate order. Avoid applying the same single-use coupon to several offers.
 
-Los totales manuales caducan a los 15 minutos. El motor usa cada total una sola vez, sin repartirlo entre combinaciones diferentes. El ahorro sigue siendo estimado. El panel no calcula automáticamente aranceles ni obtiene cupones privados.
+Manual totals expire after 15 minutes. The engine uses each total once, without splitting it across different combinations. Savings are still an estimate. The panel doesn't calculate customs duties automatically or fetch private coupons.
 
-**Ejemplo SINTÉTICO**. Si el original cuesta 10 € y una oferta idéntica cuesta 7 €, ambos con envío gratuito confirmado, el ahorro es 3 €. Si el total original con cupón es 8,25 €, el ahorro baja a 1,25 €. Con un total alternativo confirmado de 6,50 €, pasa a 1,75 €.
+**SYNTHETIC example**. If the original costs €10 and an identical offer costs €7, both with confirmed free shipping, you save €3. If the original total with a coupon is €8.25, savings drop to €1.25. With a confirmed alternative total of €6.50, they become €1.75.
 
-### Comparar un producto
+### Compare a product
 
-En **Producto individual** escribe el nombre, modelo, GTIN o una URL pública HTTPS. Si pegas una URL, añade el nombre o modelo. Pegar el enlace por sí solo no lee la ficha.
+In **Single product**, enter the name, model, GTIN or a public HTTPS URL. If you paste a URL, add the name or model. Pasting the link alone doesn't read the product page.
 
-- **Prueba reproducible SINTÉTICA**. Escribe `BME280`, deja los demás campos vacíos, marca **Catálogo SINTÉTICO** y pulsa **Buscar opción más barata**. En Solo navegador verás **3,80 €**. Desmarca el catálogo para comparar productos reales.
-- **Oferta real**. En **Identificación, variante y precio de partida** indica GTIN o marca y MPN, unidades por pack, estado y variante (por ejemplo `color=rojo; talla=M`). Completa esos mismos datos en la alternativa. Introduce el precio unitario y el envío total en euros. Escribe `0` solo si has confirmado que el envío es gratis. Déjalo vacío si desconoces el coste final.
+- **Reproducible SYNTHETIC test**. Type `BME280`, leave the other fields empty, tick **SYNTHETIC catalogue** and click **Find cheapest option**. In Browser-only mode you'll see **€3.80**. Untick the catalogue to compare real products.
+- **Real offer**. In **Identification, variant and starting price**, enter the GTIN, or brand and MPN, plus units per pack, condition and variant (for example `color=red; size=M`). Fill in the same details for the alternative. Enter the unit price and total shipping in euros. Type `0` only if you've confirmed that shipping is free. Leave it empty if you don't know the final cost.
 
-Amazon.es y PcComponentes se comparan de forma asistida. Si una ficha no ofrece datos utilizables, rellena los campos manualmente. Un precio anunciado o un enlace no prueban que coincidan el modelo, la variante o los costes.
+Amazon.es and PcComponentes are compared with your help. If a product page has no usable data, fill in the fields by hand. An advertised price or a link doesn't prove that the model, variant or costs match.
 
-## API local sin MCP
+## Local API without MCP
 
-Tras instalar las dependencias, ejecuta en una terminal y déjala abierta durante el uso.
+After installing the dependencies, run this in a terminal and leave it open while you use it.
 
 ```bash
 npm run dev:api
 ```
 
-`npm run demo` arranca el mismo servidor. Abre [la comprobación de estado](http://127.0.0.1:8787/health) y verifica que devuelve `"ok":true`. También hay un [carrito de prueba SINTÉTICO](http://127.0.0.1:8787/demo/carrito-aliexpress). Sin credenciales puedes probar la conexión, la demo y las ofertas manuales.
+`npm run demo` starts the same server. Open [the health check](http://127.0.0.1:8787/health) and verify that it returns `"ok":true`. There is also a [SYNTHETIC test cart](http://127.0.0.1:8787/demo/carrito-aliexpress). Without credentials you can try the connection, the demo and manual offers.
 
-### Conectar el panel
+### Connect the panel
 
-1. Abre **Preferencias y servidor local** al pie del panel o **Preferencias** si ya tienes una cesta.
-2. En **Conexión** comprueba la dirección `http://127.0.0.1:8787`, sin ruta ni `/health`. Para editarla, desactiva primero la conexión.
-3. Marca **Usar API local o puente MCP**. El panel recuerda la elección y **envía la cesta abierta al recalcular**, incluso si estás en Producto individual. También envía filtros, ofertas manuales y búsquedas al servidor elegido. Los proveedores habilitados pueden recibir consultas de productos.
-4. Comprueba **Conectado** y revisa **Origen de ofertas** y la cobertura. La conexión solo acredita que responde el servidor. Desmarca la casilla para volver a **Solo navegador**.
+1. Open **Preferences and local server** at the bottom of the panel, or **Preferences** if you already have a basket.
+2. In **Connection**, check that the address is `http://127.0.0.1:8787`, with no path and no `/health`. To edit it, turn the connection off first.
+3. Tick **Use local API or MCP bridge**. The panel remembers your choice and **sends the open basket whenever it recalculates**, even if you're in Single product. It also sends filters, manual offers and searches to the chosen server. Enabled providers may receive product queries.
+4. Check for **Connected** and review **Offer sources** and the coverage. A connection only proves that the server responds. Untick the box to return to **Browser only**.
 
-Si el entorno bloquea el canal local de `tsx watch` con `listen EPERM`, puedes arrancar la misma API sin recarga automática: `node --import tsx apps/api/src/server.ts` desde la raíz. Detén el proceso con Ctrl+C.
+If the environment blocks the local `tsx watch` channel with `listen EPERM`, you can start the same API without automatic reload: `node --import tsx apps/api/src/server.ts` from the root. Stop it with Ctrl+C.
 
-Si el puerto está ocupado, usa por ejemplo `PORT=8788 npm run dev:api` en Bash y cambia la dirección del panel a `http://127.0.0.1:8788`. En PowerShell ejecuta `$env:PORT = "8788"` antes de iniciar la API.
+If the port is taken, use for example `PORT=8788 npm run dev:api` in Bash and change the panel address to `http://127.0.0.1:8788`. In PowerShell, run `$env:PORT = "8788"` before starting the API.
 
-La API y el puente MCP escuchan en el propio equipo. Ejecuta el servidor en el equipo donde usas Chrome. El panel solo admite direcciones HTTP en `127.0.0.1` o `localhost`.
+The API and the MCP bridge listen on your own computer. Run the server on the computer where you use Chrome. The panel only accepts HTTP addresses on `127.0.0.1` or `localhost`.
 
-### Proveedores opcionales
+### Optional providers
 
-Crea `apps/api/.env` copiando [la plantilla](apps/api/.env.example) **solo si aún no existe**. Configura únicamente los proveedores autorizados que vayas a usar. Quita el prefijo de comentario de las variables elegidas y reinicia el proceso de API o MCP después de editar el archivo. Nunca incluyas claves en el panel, el ZIP o Git.
+Create `apps/api/.env` by copying [the template](apps/api/.env.example) **only if it doesn't exist yet**. Configure only the authorised providers you're going to use. Uncomment the variables you choose and restart the API or MCP process after editing the file. Never put keys in the panel, the ZIP or Git.
 
-| Proveedor | Configuración en `apps/api/.env` | Prueba con acceso al proveedor |
+| Provider | Settings in `apps/api/.env` | Test against the provider |
 | --- | --- | --- |
-| AliExpress Open Platform | `ALIEXPRESS_GATEWAY=open-platform`, `ALIEXPRESS_APP_KEY` y `ALIEXPRESS_APP_SECRET` de una aplicación autorizada | `npm run aliexpress:check -w apps/api` |
-| [eBay Browse](docs/ebay-credenciales.md) | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID=EBAY_ES` y `EBAY_ENV=sandbox` para pruebas o `production` con claves de producción | `npm run ebay:check -w apps/api` |
+| AliExpress Open Platform | `ALIEXPRESS_GATEWAY=open-platform`, plus `ALIEXPRESS_APP_KEY` and `ALIEXPRESS_APP_SECRET` from an authorised app | `npm run aliexpress:check -w apps/api` |
+| [eBay Browse](docs/ebay-credenciales.md) (in Spanish) | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID=EBAY_ES` and `EBAY_ENV=sandbox` for testing, or `production` with production keys | `npm run ebay:check -w apps/api` |
 
-Para buscar en AliExpress usa una consulta real con el catálogo sintético desmarcado. La búsqueda se limita al contexto de España peninsular. TrimCart realiza hasta cinco consultas a AliExpress por análisis. Si se alcanza el límite, en **Productos** pulsa **Buscar primero** en una línea omitida para darle prioridad en un nuevo análisis. El orden de la cesta se conserva. Si el proveedor devuelve un error, espera al menos un minuto antes de usar **Buscar primero tras la pausa**; las líneas omitidas no se presentan como búsquedas sin resultados. La respuesta de negocio 405 «The result is empty» observada en la API sigue tratándose como error, no como prueba de que no existan ofertas. El presupuesto y la pausa interna se mantienen aunque vuelvas a solicitar la búsqueda.
+To search AliExpress, use a real query with the synthetic catalogue unticked. Search is limited to mainland Spain. TrimCart makes up to five AliExpress queries per analysis. If it hits the limit, go to **Products** and click **Search first** on a skipped line to prioritise it in a new analysis. The basket order is kept. If the provider returns an error, wait at least a minute before using **Search first after the pause**. Skipped lines aren't shown as searches without results. The business response 405 “The result is empty” seen in the API is still treated as an error, not as proof that there are no offers. The query budget and the internal pause stay in place even if you search again.
 
-**Cestas grandes con API conectada:** tras la primera búsqueda verás cuántas líneas se consultaron, cuántas tuvieron error y cuántas siguen pendientes. Pulsa **Buscar siguiente tanda** para continuar hasta cinco peticiones nuevas cada vez. La extensión vuelve a leer de forma explícita la misma página del carrito y comprueba la huella y todas las líneas comerciales antes de continuar. Si cualquier dato o preferencia cambia, si falla la lectura o si se desconecta el servidor, hay que optimizar de nuevo. La API conserva solo los resultados públicos de consultas previas (incluidos errores, nunca omisiones como ausencia de ofertas), ligados al mismo contexto y origen, durante un máximo absoluto de cinco minutos. No hace reintentos automáticos ni amplía la cuota. En un ejercicio SINTÉTICO de 17 líneas, las tandas fueron 5 + 5 + 5 + 2 sin volver a consultar las anteriores. Si hay una pausa, el botón espera; para reintentar un error concreto usa **Reintentar consulta (reinicia la tanda)**. El resultado depende de la cobertura y de costes verificables. Las tandas de AliExpress están disponibles cuando la API de AliExpress está configurada y eBay Browse real no está habilitada para esa selección, para no volver a consultar otro proveedor sin necesidad.
+**Large baskets with the API connected:** after the first search you'll see how many lines were searched, how many had errors and how many are pending. Click **Search next batch** to continue, with up to five new requests each time. The extension explicitly reads the same cart page again and checks that every product line matches before continuing. If any detail or preference changes, reading fails or the server disconnects, you need to optimise again. The API keeps only the public results of earlier queries (including errors, and never treating skipped lines as having no offers), linked to the same basket and origin, for at most five minutes. It doesn't retry automatically or raise the quota. In a SYNTHETIC test with 17 lines, the batches were 5 + 5 + 5 + 2, without repeating earlier queries. If there's a pause, the button waits. To retry a specific error, use **Retry search (restarts the batch)**. The result depends on coverage and verifiable costs. AliExpress batches are available when the AliExpress API is configured and live eBay Browse isn't enabled for that selection, to avoid querying another provider unnecessarily.
 
-La búsqueda prioriza el GTIN o la marca y el MPN. En su defecto, usa el SKU comercial seleccionado cuando contiene un modelo que aparece literalmente en el título y hasta tres términos reconocidos (por ejemplo, `DHT22 Module Black`). No añade texto libre de personalizaciones ni descriptores desconocidos; para otros casos recurre al título. La misma selección de términos se usa en los enlaces de búsqueda del panel. Ninguna consulta acredita por sí sola el precio de la variante seleccionada.
+Search prefers the GTIN, or brand and MPN. Failing that, it uses the selected commercial SKU when it contains a model that appears literally in the title, plus up to three recognised terms (for example, `DHT22 Module Black`). It doesn't add free text from customisations or unknown descriptors. In other cases it falls back to the title. The panel's search links use the same terms. No query proves the price of the selected variant on its own.
 
-eBay puede recibir consultas incluso durante la demo si está configurado y habilitado. Para una prueba completamente local usa **Solo navegador**.
+eBay may receive queries even during the demo if it's configured and enabled. For a fully local test, use **Browser only**.
 
-La afiliación de AliExpress es opcional. Requiere un `ALIEXPRESS_TRACKING_ID` autorizado y `ALIEXPRESS_AFFILIATE_LINKS=enabled`. El panel identifica los enlaces de afiliado y ofrece acceso directo alternativo.
+AliExpress affiliate links are optional. They need an authorised `ALIEXPRESS_TRACKING_ID` and `ALIEXPRESS_AFFILIATE_LINKS=enabled`. The panel labels affiliate links and offers a direct alternative.
 
-## MCP con puente a Chrome
+## MCP with the Chrome bridge
 
-El proceso MCP puede servir también la API. **Detén la API independiente** con Ctrl+C si usa el mismo puerto. Necesitas el repositorio compilado con `npm run build` y un cliente que admita servidores MCP por stdio.
+The MCP process can also serve the API. **Stop the standalone API** with Ctrl+C if it uses the same port. You need the repository built with `npm run build` and a client that supports MCP servers over stdio.
 
-1. Añade esta entrada a la configuración de servidores de tu cliente, conservando las demás. Sustituye la ruta por la ruta absoluta de `apps/mcp/cli.js`. Si el cliente no encuentra `node`, usa la ruta que imprime `node -p "process.execPath"`. En Windows puedes usar barras `/` en la ruta JSON.
-2. Reinicia el cliente o recarga sus servidores MCP. El cliente inicia el proceso y debe mantenerlo activo.
-3. Sigue los pasos para [conectar el panel](#conectar-el-panel). Optimiza una cesta desde la extensión. Busca el aviso **Resultado disponible en el MCP durante 5 min.**
-4. Pide al asistente «Usa `get_cart_evidence` para ver las líneas seleccionadas, candidatos y cobertura; después `get_optimized_cart` para los enlaces ganadores y costes pendientes». Solo se comparte el último resultado de **Carrito** de ese proceso. **Producto individual** no lo actualiza.
+1. Add this entry to your client's server configuration, keeping any others. Replace the path with the absolute path to `apps/mcp/cli.js`. If the client can't find `node`, use the path printed by `node -p "process.execPath"`. On Windows you can use `/` slashes in the JSON path.
+2. Restart the client or reload its MCP servers. The client starts the process and must keep it running.
+3. Follow the steps to [connect the panel](#connect-the-panel). Optimise a basket from the extension. Look for the notice **Result available in MCP for 5 min.**
+4. Ask the assistant: “Use `get_cart_evidence` to see the selected lines, candidates and coverage, then `get_optimized_cart` for the winning links and pending costs”. Only that process's latest **Cart** result is shared. **Single product** doesn't update it.
 
 ```json
 {
   "mcpServers": {
     "trimcart": {
       "command": "node",
-      "args": ["/ruta/absoluta/trimcart/apps/mcp/cli.js", "--extension"]
+      "args": ["/absolute/path/trimcart/apps/mcp/cli.js", "--extension"]
     }
   }
 }
 ```
 
-El puente escucha en `127.0.0.1:8787`. Para elegir otro puerto añade `"env": {"ALICART_PORT": "8788"}` como propiedad de `trimcart` junto a `args` y ajusta la dirección del panel. El resultado y la evidencia comercial de las líneas seleccionadas se guardan en memoria hasta cinco minutos, hasta que otra cesta los sustituya o hasta que termine el proceso. Los datos que ya haya recibido el asistente se rigen por la configuración de tu cliente.
+The bridge listens on `127.0.0.1:8787`. To choose another port, add `"env": {"ALICART_PORT": "8788"}` as a property of `trimcart`, next to `args`, and adjust the panel address. The result and the product evidence for the selected lines stay in memory for up to five minutes, until another basket replaces them or until the process ends. Data the assistant has already received is governed by your client's settings.
 
-## Flujo agente + extensión
+## Agent + extension flow
 
-1. **Captura:** selecciona las líneas de AliExpress con Chrome y pulsa TrimCart. Comprueba identidad, variante y cantidades. Activa el puente MCP o una API con credenciales propias solamente si deseas compartir la captura con el servidor local.
-2. **Descubrimiento:** el motor consulta los catálogos configurados. El asistente puede usar `analyze_cart` con las líneas comerciales verificadas para consultar candidatos y cobertura, o `get_cart_evidence` para obtener los candidatos por línea del último análisis del panel (sin reconsultar catálogos). `get_optimized_cart` conserva el resumen de ganadores. Si un catálogo no sirve, el agente puede ayudarte a buscar anuncios públicamente visibles; estos últimos son candidatos descubiertos por el agente, no por el catálogo de TrimCart.
-3. **Verificación:** con acceso explícitamente autorizado a un navegador, el agente o tú podéis comprobar que las referencias y variantes, pack, estado, cantidad, disponibilidad, precio y portes coinciden. En la extensión usa **Revisar oferta del catálogo** o **Añadir oferta manual**, o suministra los datos comprobados al MCP. Un candidato sin evidencia sigue siendo incierto. Con `review_catalog_candidate` puedes enviar observaciones comerciales de fichas vinculadas a la revisión efímera, a la línea y al candidato: modelo/GTIN o marca y MPN, variante, pack, estado, cantidad, precio de la variante seleccionada, fecha y disponibilidad. La herramienta comprueba la coherencia de los datos aportados, no autentica la ficha ni el stock, no sustituye productos ni calcula ahorro. El MCP no tiene navegador propio.
-4. **Cotización vinculada (AliExpress):** si `review_catalog_candidate` devuelve `ready-for-quote`, con el permiso del operador reúne tres cotizaciones en la pantalla de revisión del pedido, sin comprar: original A, alternativa B con **una sola línea sustituida**, y original A repetida. Usa `compare_checkout_evidence` con la revisión y las tres lecturas (EUR, España peninsular, hora, total final y partidas con identificador de línea/anuncio, URL, variante, pack, estado y cantidad). Declara `scope: "selected-cart"` solo si todas las líneas seleccionadas están en cada lectura; usa `"single-line"` si se compara únicamente esa partida. Los recargos y portes desglosados se aportan solo si se observan. El operador debe confirmar que los importes son totales finales comparables y el contexto es el mismo; no se solicitan direcciones ni datos de pago. Si A cambió, el candidato no es exacto, la revisión ha caducado o faltan partidas/confirmaciones, no se emite diferencia. El resultado identifica las cotizaciones como **AGENTE/USUARIO · APORTADA**, o **SINTÉTICO** en pruebas, y la diferencia no prueba códigos HS ni garantiza otro ahorro. **Nivel fiscal C.** Las herramientas anteriores `assist_aliexpress`, `open_aliexpress_review` y `get_aliexpress_review` siguen disponibles para una comparación manual independiente del candidato.
+1. **Capture:** select the AliExpress lines in Chrome and click TrimCart. Check identity, variant and quantities. Turn on the MCP bridge, or an API with your own credentials, only if you want to share the capture with the local server.
+2. **Discovery:** the engine queries the configured catalogues. The assistant can use `analyze_cart` with the verified product lines to get candidates and coverage, or `get_cart_evidence` for each line's candidates from the panel's last analysis (without querying the catalogues again). `get_optimized_cart` still gives the summary of winners. If a catalogue doesn't help, the agent can help you search publicly visible listings. Those are candidates found by the agent, not by TrimCart's catalogue.
+3. **Verification:** with explicitly authorised access to a browser, you or the agent can check that references and variants, pack, condition, quantity, availability, price and shipping match. In the extension, use **Review catalogue offer** or **Add manual offer**, or give the checked data to MCP. A candidate without evidence stays uncertain. With `review_catalog_candidate` you can submit what you saw on the product pages, linked to the temporary review, the line and the candidate: model/GTIN or brand and MPN, variant, pack, condition, quantity, price of the selected variant, date and availability. The tool checks that the data supplied is consistent. It doesn't authenticate the page or the stock, replace products or calculate savings. MCP has no browser of its own.
+4. **Linked quote:** if `review_catalog_candidate` returns `ready-for-quote`, and with the operator's permission, collect three quotes on the order review screen, without buying: original A, alternative B with **only one line replaced**, and original A again. Use `compare_checkout_evidence` with the review and the three readings (EUR, mainland Spain, time, final total and lines with line/listing ID, URL, variant, pack, condition and quantity). Declare `scope: "selected-cart"` only if every selected line is in each reading. Use `"single-line"` if you're comparing just that line. Itemised charges and shipping are supplied only if you see them. The operator must confirm that the amounts are comparable final totals and that the context is the same. No addresses or payment details are requested. If A changed, the candidate isn't exact, the review has expired or lines or confirmations are missing, no difference is given. The result marks the quotes as **AGENTE/USUARIO · APORTADA** (supplied by agent/user), or **SINTÉTICO** (synthetic) in tests. The difference doesn't prove HS codes or guarantee any other saving. **Tax level C.** The earlier tools `assist_aliexpress`, `open_aliexpress_review` and `get_aliexpress_review` are still available for a manual comparison that isn't linked to the candidate.
 
-5. **Amazon.es, PcComponentes y eBay:** en **Productos** tienes enlaces de navegación asistida; activa cada comercio en **Tiendas** (si actualizas preferencias antiguas, activa PcComponentes explícitamente). `get_cart_evidence` devuelve `externalSearch` por línea desbloqueada y seleccionada para comercios habilitados, con referencia comercial mínima y estado `not-queried`. Si no hay término seguro se ofrece la portada de la tienda, para buscar manualmente sin texto personal. No abre enlaces ni consulta un catálogo de Amazon o PcComponentes. Con la autorización del operador, usa búsqueda normal y ficha visible respetando las condiciones de la tienda. Si se bloquea, detente. Conserva vendedor efectivo, referencia, identificación de variante/pack/estado, cantidad, precio EUR seleccionado, disponibilidad y portes observados o pendientes.
-   - `review_external_candidate` contrasta esos datos con la revisión reciente (como `review_catalog_candidate`, pero admite una ficha externa nueva). Indica `marketplaceId` (`amazon-es`, `pccomponentes`, `ebay-es`), `currency: "EUR"`, `market: "ES-peninsula"`, `revisionId`, `lineId`, `original`, `candidate` (incluyendo `title`, `sellerId` comercial y `availableQuantity` de los packs seleccionados si existe), `operatorConfirmsConditions: true`. Si viene de catálogo, incluye `candidateId` y el PID ofertado; si no, omítelo y usa como `candidate.productId` el ASIN (Amazon), número de anuncio (eBay.es) o slug de la ficha (PcComponentes). Esta clave de ficha no es GTIN. Se devuelve **AGENTE/USUARIO · BÚSQUEDA PÚBLICA** si no procede de catálogo; nunca una atribución a una API ficticia. La herramienta verifica consistencia, no existencia ni autenticidad de ficha, stock o vendedor; no calcula total ni ahorro.
-   - `compare_multistore_checkout` recibe esa misma revisión, `scope`, `operatorConfirmsSameContext`, `original`, `alternativeOrders` y `originalAgain`. Las tres fases son A, B y A repetida. B incluye **un total final nuevo de AliExpress para todas las partidas que se quedan** y **un total final de la tienda externa para la partida sustituida** (uno solo si el ámbito es de una línea), con `marketplaceId` por pedido; manifiestos de partidas, hora, moneda/destino y total confirmado igual que arriba. B suma los pedidos completos, no el precio unitario ni una resta de la antigua cesta; portes o importación desconocidos impiden confirmar el total. Un vendedor, variante, cantidad, pack, revisión o ámbito distinto se rechaza. Si A varía, no hay diferencia. Etiqueta **AGENTE/USUARIO · APORTADA**, nunca ahorro garantizado. El resultado permanece en MCP, no cambia tu carrito ni se convierte automáticamente en una oferta del panel.
-   - eBay Browse con credenciales autorizadas puede aportar detalles de una variante concreta mediante `getItem` (referencia, aspectos y estimación de disponibilidad, si aparecen). Máximo una ficha por búsqueda sin caché dentro del límite total de cinco llamadas incluido OAuth. El lote de eBay no acredita pack físico y la cantidad estimada no acredita stock exacto; se mantienen pendientes de contraste. No añade pedidos ni API de checkout. La integración se ha probado con respuestas **SINTÉTICAS**; producción y totales multitienda reales siguen pendientes de validación.
+5. **Amazon.es, PcComponentes and eBay:** enable each store in **Preferences → Stores**. Existing preferences are migrated once to enable PcComponentes, which was not previously selectable; disabling it afterwards is respected and saved offers in a disabled store are marked excluded. The Products tab and `get_cart_evidence` (`externalSearch`) suggest public search links for selected, unlocked lines. Search by GTIN, brand/MPN, selected SKU or concise public product-title keywords; no personalisation, contact details or URLs. A search link is not a catalogue query. eBay's price-sort, fixed-price and EU-location filters are retained, but do not prove shipping origin. If no safe search term exists, use the storefront manually. Amazon and PcComponentes have no integrated buyer catalogue API; only open permitted public pages when authorised, and stop if blocked.
+   - `review_external_candidate` checks supplied observations against the current cart revision: `marketplaceId` (`amazon-es`, `pccomponentes`, `ebay-es`), `currency: "EUR"`, `market: "ES-peninsula"`, `revisionId`, `lineId`, `original`, `candidate` (including `title`, commercial `sellerId`, and reported `availableQuantity` for the selected packs), `operatorConfirmsConditions: true`. For a catalogue listing, include `candidateId` and its product ID; otherwise omit `candidateId` and use the public ASIN, eBay listing number or PcComponentes listing slug as `candidate.productId`. These listing keys do not establish GTIN or authenticity. Agent/user-discovered listings retain **AGENTE/USUARIO · BÚSQUEDA PÚBLICA** provenance, not fictitious API provenance. Prices and stock are supplied, not authenticated by MCP; no total or saving is computed here.
+   - `compare_multistore_checkout` receives the same review, `scope`, `operatorConfirmsSameContext`, `original`, `alternativeOrders` and `originalAgain`. B must contain a complete new total for AliExpress's remaining lines and a complete new total for the substituted external line, one `marketplaceId` per order (one order for single-line scope). Each order needs the same commercial line evidence, currency, destination, timestamps and confirmed inclusive final total. B sums complete order totals, not listing prices or an old shipping charge. It rejects different sellers, variants or missing lines, and returns no difference if A changes. Quotes are supplied by the agent/user, not independently authenticated; no cart edits or checkout writes. Tax level C.
+   - eBay Browse's authorised `getItem` can provide a concrete listing variation's references and attributes, when present. Up to one detail request per uncached search within the shared five-call budget including OAuth. Estimated stock, lot size and shipping cannot establish physical pack, confirmed stock or final order total. Tested with **synthetic** responses only; live production and real multistore checkout totals remain unvalidated.
 
-El puente comparte el último resultado y las referencias comerciales minimizadas de las líneas seleccionadas y sus candidatos durante cinco minutos como máximo (si se acumulan tandas, hasta la caducidad absoluta de esa tanda) (origen, PID, URL limpia, precio anunciado, resultado de consulta y coincidencia). Las observaciones de fichas se distinguen como **AGENTE/USUARIO · APORTADA**. `ready-for-quote` significa datos aportados coherentes con identidad exacta y disponibilidad suficiente, nunca un ganador ni un ahorro. Las cotizaciones vinculadas se comparan en MCP sin autenticar las observaciones; todavía no hay verificación automática de la ficha ni traspaso extremo a extremo de la cotización al panel. La comparación de una línea no demuestra ahorro para la cesta completa. [Ensayo real y próximos pasos](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
+For at most five minutes (or until the batch expires, if you're accumulating batches) the bridge shares the latest result and minimal product references for the selected lines and their candidates (source, product ID, clean URL, advertised price, query result and match). Observations from product pages are marked **AGENTE/USUARIO · APORTADA** (supplied by agent/user). `ready-for-quote` means that the data supplied is consistent, with an exact match and enough stock. It never means a winner or a saving. Linked quotes are compared in MCP without authenticating what was observed. Product pages aren't checked automatically yet, and quotes don't reach the panel end to end. Comparing one line doesn't prove savings for the whole basket. [Real test and next steps (in Spanish)](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
 
-## MCP independiente
+## Standalone MCP
 
-Usa la configuración anterior eliminando `"--extension"` de `args` y la coma que lo precede. Así puedes trabajar sin Chrome y sin servidor HTTP para la extensión. El MCP carga el mismo archivo de proveedores opcionales. Para omitir ese archivo añade `"env": {"TRIMCART_SKIP_LOCAL_ENV": "1"}`. Las variables de entorno que proporciones directamente siguen disponibles.
+Use the configuration above, removing `"--extension"` from `args` and the comma before it. This lets you work without Chrome and without an HTTP server for the extension. MCP loads the same optional providers file. To skip that file, add `"env": {"TRIMCART_SKIP_LOCAL_ENV": "1"}`. Environment variables you provide directly remain available.
 
-- `get_status` informa de proveedores y nivel fiscal sin consultar tiendas.
-- `compare_product` y `analyze_cart` comparan un producto o una cesta. Para un ejemplo pide «Usa `compare_product` con `{"product":{"title":"BME280"},"demo":true}`». Los importes de entrada en campos `*Cents` son céntimos enteros.
-- `optimize_with_custom_offers` calcula solo con las ofertas aportadas, sin consultar catálogos.
-- `assist_aliexpress`, `open_aliexpress_review` y `get_aliexpress_review` permiten preparar listas y revisar totales manualmente.
+- `get_status` reports providers and tax level without querying stores.
+- `compare_product` and `analyze_cart` compare a product or a basket. For an example, ask “Use `compare_product` with `{"product":{"title":"BME280"},"demo":true}`”. Input amounts in `*Cents` fields are whole cents.
+- `optimize_with_custom_offers` calculates using only the offers you provide, without querying catalogues.
+- `assist_aliexpress`, `open_aliexpress_review` and `get_aliexpress_review` let you prepare lists and review totals manually.
 
-## Diagnóstico y límites
+## Troubleshooting and limits
 
-| Síntoma | Qué revisar |
+| Symptom | What to check |
 | --- | --- |
-| Chrome no encuentra el manifiesto | Selecciona la carpeta que contiene `manifest.json`. Descomprime primero el ZIP. |
-| Se abre una página en blanco al hacer doble clic en `sidepanel.html` | El panel no se inicia como un HTML local. Carga la extensión en Chrome y pulsa su icono en una pestaña web. |
-| Falta permiso, la cesta está vacía o la página cambió | Pulsa el icono sobre el carrito cargado y comprueba la selección. Si falla la lectura, usa Producto individual y ofertas manuales. |
-| Aparece **Sin servidor** | La conexión está habilitada pero falló. Comprueba el proceso, el puerto y `/health`. Ante un fallo de conexión el panel calcula localmente y reintenta en la próxima búsqueda. |
-| MCP devuelve `cart: null` o `evidence: null` | Comprueba `bridge` en `get_optimized_cart`. `disabled` indica que falta `--extension`, `unavailable` indica un problema de puerto. Con `connected`, comprueba que el puerto coincida y vuelve a optimizar desde Chrome. |
-| No aparece ahorro o hay costes pendientes | Revisa modelo, pack, estado, variante, tiendas habilitadas, portes y filtros. Los portes visibles por línea pueden ser compartidos. El motor evita sumarlos como si fueran pedidos independientes. |
+| Chrome can't find the manifest | Select the folder that contains `manifest.json`. Unzip the ZIP first. |
+| A blank page opens when you double-click `sidepanel.html` | The panel doesn't start as a local HTML file. Load the extension in Chrome and click its icon on a web tab. |
+| Permission missing, empty basket or the page changed | Click the icon on the loaded cart and check the selection. If reading fails, use Single product and manual offers. |
+| **No server** appears | The connection is enabled but failed. Check the process, the port and `/health`. When the connection fails, the panel calculates locally and retries on the next search. |
+| MCP returns `cart: null` or `evidence: null` | Check `bridge` in `get_optimized_cart`. `disabled` means `--extension` is missing, `unavailable` means a port problem. With `connected`, check that the port matches and optimise again from Chrome. |
+| No savings shown, or costs are pending | Check model, pack, condition, variant, enabled stores, shipping and filters. Shipping shown per line may be shared. The engine avoids adding it up as if the lines were separate orders. |
 
-El motor [`@cp/core`](packages/core/) calcula en céntimos y conserva los costes desconocidos como pendientes. En cestas grandes limita las combinaciones evaluadas. La mejor propuesta depende de la cobertura disponible. **Nivel fiscal C** significa que el cálculo aduanero automático está desactivado. Verifica los importes finales, descuentos e impuestos en cada tienda antes de decidir.
+The [`@cp/core`](packages/core/) engine calculates in cents and keeps unknown costs as pending. For large baskets it limits how many combinations it evaluates. The best proposal depends on the available coverage. **Tax level C** means that automatic customs calculation is turned off. Check final amounts, discounts and taxes in each store before deciding.
 
-## Privacidad y desarrollo
+## Privacy and development
 
-La extensión usa `activeTab`, `scripting`, `storage` y `sidePanel`. Lee la pestaña bajo acción del usuario. No lee cookies, contraseñas, direcciones ni datos de pago. Guarda las preferencias localmente. **Borrar datos del panel** elimina las preferencias y recarga ese panel para descartar la cesta y los formularios. Los resultados enviados previamente al MCP caducan por separado.
+The extension uses `activeTab`, `scripting`, `storage` and `sidePanel`. It reads the tab when you ask it to. It doesn't read cookies, passwords, addresses or payment details. It stores preferences locally. **Clear panel data** deletes the preferences and reloads the panel to discard the basket and forms. Results already sent to MCP expire separately.
 
-Consulta la [política de privacidad](docs/privacy.md), la [especificación](docs/ESPECIFICACION.md) y el [estado del proyecto](docs/ESTADO.md).
+See the [privacy policy](docs/privacy.md), the [specification](docs/ESPECIFICACION.md) and the [project status](docs/ESTADO.md), all in Spanish.
 
 ```bash
 npm run typecheck
@@ -211,4 +215,8 @@ npm run test:e2e
 npm run package
 ```
 
-Las pruebas E2E usan Chromium y datos SINTÉTICOS; no necesitan una sesión de AliExpress.
+The E2E tests use Chromium and SYNTHETIC data. They don't need an AliExpress session.
+
+## License
+
+[MIT](LICENSE)

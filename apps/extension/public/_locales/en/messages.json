@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TrimCart — Cart optimiser"
+  },
+  "extDescription": {
+    "message": "Reads your AliExpress Spain cart, compares alternatives across stores and suggests the cheapest combination."
+  },
+  "actionTitle": {
+    "message": "Optimise basket"
+  },
+  "panelLang": {
+    "message": "en"
+  }
+}

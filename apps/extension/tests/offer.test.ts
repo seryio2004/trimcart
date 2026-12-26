@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { captureProductOffer } from '../src/adapters/offer-capture';
 import { api } from '../src/sidepanel/api';
-import { loadSettings } from '../src/sidepanel/storage';
+import { loadSettings, saveSettings, clearSettings } from '../src/sidepanel/storage';
 import { toSnapshot } from '../src/shared/messages';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -113,4 +113,27 @@ it('SINTÉTICO · el panel avisa de la comisión antes de abrir y conserva una a
   expect(html).toContain('noreferrer sponsored');
   expect(html).toContain(offer.directUrl);
   expect(render(false)).not.toMatch(/sponsored|comisión|s\.click/);
+});
+
+it('SINTÉTICO · migra v1 PcComponentes una vez; 10€ → 5€ y desactivación persistente con aviso', async()=>{
+  const old={apiEnabled:false,apiBase:'http://127.0.0.1:8787',constraints:{enabledMarketplaces:['aliexpress','amazon-es'],ownedMemberships:[],minSavingsCents:0}};
+  const storage=new Map([['settings.v1',JSON.stringify(old)]]);
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)});
+  const migrated=await loadSettings();
+  expect(migrated.constraints.enabledMarketplaces).toEqual(['aliexpress','amazon-es','pccomponentes']);
+  expect(storage.has('settings.v2')).toBe(true);
+  const common={title:'SINTÉTICO Z42',brand:'Marca',mpn:'Z42',packSize:1,condition:'new' as const,shippingCents:0};
+  const product={...common,unitPriceCents:1000};
+  const offer={...common,marketplaceId:'pccomponentes',url:'https://www.pccomponentes.com/producto-z42',unitPriceCents:500};
+  const compare=(constraints:typeof migrated.constraints)=>api.compareProduct(undefined,{product,customOffers:[offer],constraints});
+  expect((await compare(migrated.constraints)).cheapest).toMatchObject({totalCents:500,offer:{marketplaceId:'pccomponentes'}});
+  await saveSettings({...migrated,constraints:{...migrated.constraints,enabledMarketplaces:['aliexpress','amazon-es']}});
+  const disabled=await loadSettings();expect(disabled.constraints.enabledMarketplaces).not.toContain('pccomponentes');
+  const decision=await compare(disabled.constraints);expect(decision.cheapest?.totalCents).toBe(1000);
+  expect(decision.offers.some(o=>o.marketplaceId==='pccomponentes')).toBe(false);
+  const {createElement}=await import('react');const {renderToStaticMarkup}=await import('react-dom/server');const {Manual}=await import('../src/sidepanel/Product');
+  const props={offers:[offer],change:()=>{},enabledMarketplaces:disabled.constraints.enabledMarketplaces};
+  expect(renderToStaticMarkup(createElement(Manual,props))).toContain('Oferta excluida: PcComponentes');
+  expect(renderToStaticMarkup(createElement(Manual,{...props,enabledMarketplaces:migrated.constraints.enabledMarketplaces}))).not.toContain('Oferta excluida:');
+  await clearSettings(); expect(storage.size).toBe(0);
 });

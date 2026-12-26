@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "TrimCart — Optimizador de carrito",
+  "name": "__MSG_extName__",
+  "default_locale": "en",
   "version": "0.1.0",
-  "description": "Lee tu carrito de AliExpress España, compara alternativas entre tiendas y propone la combinación más barata.",
+  "description": "__MSG_extDescription__",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
   "optional_host_permissions": ["https://*.aliexpress.com/*", "https://www.amazon.es/*"],
@@ -14,7 +15,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Optimizar cesta",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",

@@ -166,8 +166,10 @@ it('SINTÉTICO · eBay descarta dominios engañosos, rutas de pago y consultas c
 it('SINTÉTICO · getItem exacto en Browse dentro del presupuesto; identidad, aspecto y estimaciones sin inventar pack ni total', async () => {
   const summary={ ...item,itemId:'v1|123456789012|987654321012',itemWebUrl:'https://www.ebay.es/itm/123456789012?tracking=remove' };
   const detail={ ...summary,brand:'A',mpn:'MODEL-42',gtin:'4006381333931',localizedAspects:[
-    { localizedName:'Color',localizedValues:['azul'] },{ localizedName:'Size',localizedValues:['M','L'] },
-    { localizedName:'Personalization',localizedValues:['DO-NOT-RETAIN'] }],lotSize:2,
+    { name:'Color',type:'STRING',value:'azul' },{ name:'Size',type:'STRING',value:'M' },
+    { name:'Personalization',type:'STRING',value:'DO-NOT-RETAIN' },{ name:'Material',type:'STRING_ARRAY',value:'[\"a\",\"b\"]' },
+    { name:'Length',type:'STRING',value:'1m' },{ name:'Length',type:'STRING',value:'2m' },
+    { localizedName:'Voltage',localizedValues:['5V'] }],lotSize:2,
     buyingOptions:['FIXED_PRICE'],estimatedAvailabilities:[{ estimatedAvailabilityStatus:'IN_STOCK',estimatedAvailableQuantity:12 }] };
   const fetch=vi.fn<typeof globalThis.fetch>().mockImplementation(async url => String(url).includes('oauth2') ? json({ access_token:'SINTETICO-token',expires_in:120 })
     : String(url).includes('/item_summary/') ? json({ itemSummaries:[summary] }) : json(detail));
@@ -177,8 +179,9 @@ it('SINTÉTICO · getItem exacto en Browse dentro del presupuesto; identidad, as
   const result=await provider.search(input,budget);
   expect(fetch).toHaveBeenCalledTimes(3); expect(budget.remaining).toBe(2);
   expect(fetch.mock.calls[2]![0]).toBe('https://api.sandbox.ebay.com/buy/browse/v1/item/v1%7C123456789012%7C987654321012');
-  expect(result).toMatchObject({ status:'ok',offers:[{ detail:'retrieved',gtin:'4006381333931',mpn:'MODEL-42',brand:'A',variant:{ color:'azul' },
+  expect(result).toMatchObject({ status:'ok',offers:[{ detail:'retrieved',gtin:'4006381333931',mpn:'MODEL-42',brand:'A',variant:{ color:'azul',size:'M' },
     reportedLotSize:2,availabilityEstimate:'IN_STOCK',estimatedAvailableQuantity:12 }] });
+  expect(result.offers[0]?.variant).toEqual({ color:'azul',size:'M' });
   expect(result.offers[0]).not.toHaveProperty('packSize'); expect(result.offers[0]).not.toHaveProperty('availableQuantity');
   expect(result.offers[0]?.match).not.toBe('exact'); expect(JSON.stringify(result)).not.toContain('DO-NOT-RETAIN');
   await provider.search(input,budget); expect(fetch).toHaveBeenCalledTimes(3);

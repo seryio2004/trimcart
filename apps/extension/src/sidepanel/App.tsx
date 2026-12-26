@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sumOrderTotals, type CartLine, type CartSnapshot, type MarketplaceId, type PlanSelection, type PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
-import { COVERAGE_LABELS, FISCAL_NOTICE, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
+import { COVERAGE_LABELS, FISCAL_NOTICE, KIND_LABELS, STATUS_LABELS, money, percent, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
 import { commercialSearchTerm, externalSearchTargets } from '../../../api/src/search-terms';
@@ -10,6 +10,7 @@ import { OriginalReview, CartTotal, reviewedCart, type Reviews } from './CartRev
 import { TOTAL_TTL_MS, type ManualTotal } from '../../../api/src/manual-total';
 import type { ProductDetails } from './Fields';
 import { Icon } from './Icon';
+import { t, tx } from '../i18n';
 import type { CapturedCartLine, CaptureResponse } from '../shared/messages';
 
 type Phase =
@@ -24,14 +25,14 @@ type View = 'plans' | 'products' | 'settings';
 const inExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id;
 
 const CAPTURE_PROBLEMS: Record<Exclude<CaptureResponse, { ok: true }>['reason'], { title: string; body: string }> = {
-  'no-tab': { title: 'No hay ninguna pestaña activa', body: 'Abre el carrito en una pestaña y vuelve a intentarlo.' },
-  'no-permission': { title: 'Falta permiso para leer esta pestaña', body: 'Pulsa el icono de la extensión estando en la página del carrito: así das permiso solo para esa pestaña.' },
-  'not-a-cart': { title: 'Esta página no es un carrito compatible', body: 'Abre tu cesta en AliExpress España (es.aliexpress.com/p/shoppingcart/index.html) o usa el carrito de ejemplo.' },
-  empty: { title: 'El carrito está vacío', body: 'Añade productos al carrito y vuelve a analizarlo.' },
-  incomplete: { title: 'La cesta aún no se puede leer completa', body: 'Espera a que se carguen los productos y comprueba las cantidades antes de volver a optimizar.' },
-  'too-large': { title: 'La cesta supera las 50 líneas', body: 'Para evitar totales parciales, compara los productos de uno en uno en «Producto individual».' },
-  assisted: { title: 'Modo asistido en AliExpress', body: 'La lectura automática del carrito real aún no está validada. Mientras tanto, prueba con el carrito de ejemplo.' },
-  error: { title: 'No se ha podido leer la página', body: 'Recarga la pestaña del carrito y vuelve a intentarlo.' },
+  'no-tab': { title: t('No hay ninguna pestaña activa'), body: t('Abre el carrito en una pestaña y vuelve a intentarlo.') },
+  'no-permission': { title: t('Falta permiso para leer esta pestaña'), body: t('Pulsa el icono de la extensión estando en la página del carrito: así das permiso solo para esa pestaña.') },
+  'not-a-cart': { title: t('Esta página no es un carrito compatible'), body: t('Abre tu cesta en AliExpress España (es.aliexpress.com/p/shoppingcart/index.html) o usa el carrito de ejemplo.') },
+  empty: { title: t('El carrito está vacío'), body: t('Añade productos al carrito y vuelve a analizarlo.') },
+  incomplete: { title: t('La cesta aún no se puede leer completa'), body: t('Espera a que se carguen los productos y comprueba las cantidades antes de volver a optimizar.') },
+  'too-large': { title: t('La cesta supera las 50 líneas'), body: t('Para evitar totales parciales, compara los productos de uno en uno en «Producto individual».') },
+  assisted: { title: t('Modo asistido en AliExpress'), body: t('La lectura automática del carrito real aún no está validada. Mientras tanto, prueba con el carrito de ejemplo.') },
+  error: { title: t('No se ha podido leer la página'), body: t('Recarga la pestaña del carrito y vuelve a intentarlo.') },
 };
 
 const isOriginal = (s: PlanSelection, line: CartLine | undefined) =>
@@ -140,8 +141,8 @@ export function App() {
       if (offline) setOnline(false);
       setData(undefined);
       setPhase({ kind: 'problem', action: 'retry',
-        title: offline ? 'El servidor local no responde' : 'No se ha podido analizar el carrito',
-        body: offline ? 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' : (error as Error).message });
+        title: offline ? t('El servidor local no responde') : t('No se ha podido analizar el carrito'),
+        body: offline ? t('Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.') : tx((error as Error).message) });
     }
   }, [manual, source, reviews, manualTotal, priority, priorityAttempt]);
 
@@ -165,8 +166,8 @@ export function App() {
     if (id !== request.current) return;
     void api.clearOptimizedCart(base);
     setData(undefined); setCapture(undefined); setReviews(new Map()); setManualTotal(undefined); setManual([]);
-    setPhase({ kind: 'problem', action: 'demo', title: 'No se pudo confirmar la misma cesta',
-      body: 'La cesta cambió o ya no se puede leer. Vuelve a optimizarla desde su pestaña para iniciar una tanda nueva.' });
+    setPhase({ kind: 'problem', action: 'demo', title: t('No se pudo confirmar la misma cesta'),
+      body: t('La cesta cambió o ya no se puede leer. Vuelve a optimizarla desde su pestaña para iniciar una tanda nueva.') });
   };
 
   // Al cambiar restricciones o bloqueos, se vuelve a analizar el mismo carrito (sin releer la página).
@@ -241,7 +242,7 @@ export function App() {
     window.scrollTo(0, 0);
     setPhase({ kind: 'capturing' });
     try { start(await api.demoCart(), 'demo'); }
-    catch { setOnline(false); setPhase({ kind: 'problem', action: 'retry', title: 'El servidor local no responde', body: 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' }); }
+    catch { setOnline(false); setPhase({ kind: 'problem', action: 'retry', title: t('El servidor local no responde'), body: t('Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.') }); }
   };
 
   // Vista previa fuera de la extensión (sidepanel.html?demo): carga el carrito de ejemplo automáticamente.
@@ -255,19 +256,19 @@ export function App() {
 
   const selectedCount = snapshot?.lines.filter(line => line.selected).length ?? 0;
   const demo = <button className={inExtension || snapshot || single ? 'secondary' : 'primary'}
-    disabled={busy} onClick={() => void useDemoCart()}>Usar carrito de ejemplo</button>;
+    disabled={busy} onClick={() => void useDemoCart()}>{t('Usar carrito de ejemplo')}</button>;
 
   return (
     <main className="app">
       <header className="top">
         <div className="brand"><img src="./icons/icon-48.png" width="30" height="30" alt="" />TrimCart</div>
         {base ? <ServerPill online={online} /> :
-          <span className="pill" role="status">Solo navegador</span>}
+          <span className="pill" role="status">{t('Solo navegador')}</span>}
       </header>
 
-      <div className="modes" role="group" aria-label="Qué comparar">
-        <button aria-pressed={!single} onClick={() => setSingle(false)}><Icon name="cart" />Carrito</button>
-        <button aria-pressed={single} onClick={() => setSingle(true)}><Icon name="box" />Producto individual</button>
+      <div className="modes" role="group" aria-label={t('Qué comparar')}>
+        <button aria-pressed={!single} onClick={() => setSingle(false)}><Icon name="cart" />{t('Carrito')}</button>
+        <button aria-pressed={single} onClick={() => setSingle(true)}><Icon name="box" />{t('Producto individual')}</button>
       </div>
 
       <div hidden={!single}>
@@ -278,67 +279,66 @@ export function App() {
           <div className="problem" role="alert">
             <strong>{phase.title}</strong>
             <p>{phase.body}</p>
-            {phase.action === 'retry' && snapshot && <button className="link" onClick={() => void analyze(snapshot, locked, settings)}>Reintentar</button>}
+            {phase.action === 'retry' && snapshot && <button className="link" onClick={() => void analyze(snapshot, locked, settings)}>{t('Reintentar')}</button>}
           </div>
         )}
         {!snapshot && <>
           {phase.kind === 'idle' && <section className="welcome">
-            <h1>Compara tu cesta</h1>
-            <p>{inExtension ? 'Abre tu carrito de AliExpress España y compara el coste con envío en otras tiendas.' :
-              'Prueba el comparador con una cesta de ejemplo. Para leer tu carrito, abre TrimCart en Chrome.'}</p>
+            <h1>{t('Compara tu cesta')}</h1>
+            <p>{inExtension ? t('Abre tu carrito de AliExpress España y compara el coste con envío en otras tiendas.') :
+              t('Prueba el comparador con una cesta de ejemplo. Para leer tu carrito, abre TrimCart en Chrome.')}</p>
           </section>}
           <div className="actions">
             {inExtension && <button className="primary" disabled={busy} onClick={() => void captureFromTab()}>
-              <Icon name="cart" />{busy ? 'Leyendo carrito…' : 'Optimizar cesta'}</button>}
+              <Icon name="cart" />{busy ? t('Leyendo carrito…') : t('Optimizar cesta')}</button>}
             {!single && demo}
           </div>
-          <p className="privacy"><Icon name="shield" />Solo lectura. Tu carrito queda intacto.</p>
+          <p className="privacy"><Icon name="shield" />{t('Solo lectura. Tu carrito queda intacto.')}</p>
         </>}
         {snapshot && <>
           <div className="context">
-            <h1>{source === 'demo' ? 'Carrito de ejemplo' : source === 'fixture' ? 'Página de prueba' : 'AliExpress España'}</h1>
+            <h1>{source === 'demo' ? t('Carrito de ejemplo') : source === 'fixture' ? t('Página de prueba') : t('AliExpress España')}</h1>
             {inExtension && <button className="link" disabled={busy} onClick={() => void captureFromTab()}>
-              <Icon name="refresh" />Volver a optimizar</button>}
+              <Icon name="refresh" />{t('Volver a optimizar')}</button>}
           </div>
-          {selectedCount === 0 ? <p className="warn" role="status">Selecciona al menos un producto en el carrito y vuelve a optimizar la cesta.</p> :
+          {selectedCount === 0 ? <p className="warn" role="status">{t('Selecciona al menos un producto en el carrito y vuelve a optimizar la cesta.')}</p> :
             <Summary data={data} analyzing={busy} snapshot={snapshot} count={selectedCount} />}
         </>}
         <div className="demo-note" role="note">
-          {data ? <>Origen de ofertas: <b>{data.label}</b></> :
-            snapshot && source !== 'aliexpress' ? 'Carrito de ejemplo · SINTÉTICO' : 'Modo asistido'}
+          {data ? <>{t('Origen de ofertas:')} <b>{tx(data.label)}</b></> :
+            snapshot && source !== 'aliexpress' ? t('Carrito de ejemplo · SINTÉTICO') : t('Modo asistido')}
           <span>{FISCAL_NOTICE}</span>
         </div>
         {snapshot && <>
           <CartAudit snapshot={snapshot} source={source} />
           {source === 'aliexpress' && selectedCount > 0 && <CartTotal key={snapshot.capturedAt}
             snapshot={snapshot} value={manualTotal} change={setManualTotal} />}
-          {expiryNote && <p className="warn" role="status">Caducó un total manual. Comprueba los importes antes de usar la comparación. <button className="link" onClick={() => setExpiryNote(false)}>Entendido</button></p>}
-          {!!data?.skippedAliLines?.length && <p className="warn">AliExpress ha alcanzado el límite de cinco consultas.
-            Artículos sin consultar: {data.skippedAliLines.length}. Puedes priorizarlos en Productos.</p>}
+          {expiryNote && <p className="warn" role="status">{t('Caducó un total manual. Comprueba los importes antes de usar la comparación.')} <button className="link" onClick={() => setExpiryNote(false)}>{t('Entendido')}</button></p>}
+          {!!data?.skippedAliLines?.length && <p className="warn">{t('AliExpress ha alcanzado el límite de cinco consultas. Artículos sin consultar: {0}. Puedes priorizarlos en Productos.', data.skippedAliLines.length)}</p>}
           {data?.aliBatch && (() => {
-            const batch = data.aliBatch, now = Math.max(batchClock,Date.now());
+            const batch = data.aliBatch, now = Math.max(batchClock, Date.now());
             const expired = Date.parse(batch.expiresAt) <= now;
             const paused = !!batch.resumeAfter && Date.parse(batch.resumeAfter) > now;
-            return <section className="fine" aria-label="Cobertura acumulada de AliExpress">
-              <strong>AliExpress · {batch.consulted} de {batch.total} líneas consultadas</strong>
-              <p>{batch.successful} búsquedas válidas · {batch.errors} con error · {batch.remaining} por consultar · {batch.otherNotQueried} sin consulta por otras causas.</p>
-              <p>{batch.requestsThisBatch} peticiones en esta tanda (máximo 5). Resultados del mismo contexto, válidos hasta {time(batch.expiresAt)}.</p>
-              {expired ? <p className="warn">La tanda ha caducado. Vuelve a optimizar la cesta.</p> : batch.remaining > 0 && <>
-                {paused && <p>Espera a que termine la pausa de protección. No se realizan reintentos automáticos.</p>}
-                <button className="primary" disabled={busy || paused} onClick={() => void continueAliBatch()}>Buscar siguiente tanda</button>
+            return <section className="fine" aria-label={t('Cobertura acumulada de AliExpress')}>
+              <strong>{t('AliExpress · {0} de {1} líneas consultadas', batch.consulted, batch.total)}</strong>
+              <p>{t('{0} búsquedas válidas · {1} con error · {2} por consultar · {3} sin consulta por otras causas.', batch.successful, batch.errors, batch.remaining, batch.otherNotQueried)}</p>
+              <p>{t('{0} peticiones en esta tanda (máximo 5). Resultados del mismo contexto, válidos hasta {1}.', batch.requestsThisBatch, time(batch.expiresAt))}</p>
+              {expired ? <p className="warn">{t('La tanda ha caducado. Vuelve a optimizar la cesta.')}</p> : batch.remaining > 0 && <>
+                {paused && <p>{t('Espera a que termine la pausa de protección. No se realizan reintentos automáticos.')}</p>}
+                <button className="primary" disabled={busy || paused} onClick={() => void continueAliBatch()}>{t('Buscar siguiente tanda')}</button>
               </>}
             </section>;
           })()}
-          {Object.values(data?.aliQueries ?? {}).some(q => q.diagnostic === 'provider-empty-response') && <p className="warn">AliExpress devolvió «The result is empty» (error de catálogo, no ausencia verificada de ofertas). La pausa de protección se mantiene.</p>}
-          {Object.values(data?.aliQueries ?? {}).some(q => q.skipped === 'cooldown') && <p className="warn">Hay productos que no se han consultado por pausa temporal del proveedor. Espera al menos un minuto antes de priorizar otra línea; no se confirma que carezcan de ofertas.</p>}
+          {Object.values(data?.aliQueries ?? {}).some(q => q.diagnostic === 'provider-empty-response') && <p className="warn">{t('AliExpress devolvió «The result is empty» (error de catálogo, no ausencia verificada de ofertas). La pausa de protección se mantiene.')}</p>}
+          {Object.values(data?.aliQueries ?? {}).some(q => q.skipped === 'cooldown') && <p className="warn">{t('Hay productos que no se han consultado por pausa temporal del proveedor. Espera al menos un minuto antes de priorizar otra línea; no se confirma que carezcan de ofertas.')}</p>}
           {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
-            {base && data.offline ? 'Sin servidor local. ' : ''}
+            {base && data.offline ? t('Sin servidor local.') + ' ' : ''}
             <button type="button" className="link" onClick={() => {
               setView('products');
               document.getElementById('tab-products')?.focus();
-            }}>Ver productos y comparar ofertas</button>
+            }}>{t('Ver productos y comparar ofertas')}</button>
           </p>}
-          <nav className="tabs" role="tablist" aria-label="Análisis del carrito">
+          <nav className="tabs" role="tablist" aria-label={t('Análisis del carrito')}>
             {(['plans', 'products', 'settings'] as const).map(v => (
               <button key={v} id={'tab-' + v} role="tab" aria-selected={view === v} tabIndex={view === v ? 0 : -1}
                 aria-controls={'panel-' + v} className={view === v ? 'tab on' : 'tab'} onClick={event => {
@@ -357,12 +357,12 @@ export function App() {
                   tab.focus();
                   tab.click();
                 }}>
-                {v === 'plans' ? 'Propuestas' : v === 'products' ? `Productos (${snapshot.lines.length})` : 'Preferencias'}
+                {v === 'plans' ? t('Propuestas') : v === 'products' ? t('Productos ({0})', snapshot.lines.length) : t('Preferencias')}
               </button>
             ))}
           </nav>
           <div id="panel-plans" role="tabpanel" aria-labelledby="tab-plans" hidden={view !== 'plans'}>
-            {selectedCount === 0 && <p className="fine">Sin propuestas hasta que selecciones productos en la tienda.</p>}
+            {selectedCount === 0 && <p className="fine">{t('Sin propuestas hasta que selecciones productos en la tienda.')}</p>}
             {data && selectedCount !== 0 && <Plans data={data} selectedId={selectedPlanId} onSelect={setSelectedPlanId} />}
           </div>
           <div id="panel-products" role="tabpanel" aria-labelledby="tab-products" hidden={view !== 'products'}>
@@ -377,9 +377,9 @@ export function App() {
       </div>
       {(single || snapshot) && <div className="actions">{demo}</div>}
       {(!snapshot || single) && <>
-        {base && online === false && <p className="fine offline">Sin servidor puedes usar ofertas manuales y el catálogo de ejemplo.</p>}
-        <details><summary>Cómo comparar un carrito</summary><Intro /></details>
-        <details className="server-settings"><summary>Preferencias y servidor local</summary>
+        {base && online === false && <p className="fine offline">{t('Sin servidor puedes usar ofertas manuales y el catálogo de ejemplo.')}</p>}
+        <details><summary>{t('Cómo comparar un carrito')}</summary><Intro /></details>
+        <details className="server-settings"><summary>{t('Preferencias y servidor local')}</summary>
           <Preferences settings={settings} update={update} /></details>
       </>}
     </main>
@@ -387,18 +387,18 @@ export function App() {
 }
 
 function ServerPill({ online }: { online: boolean | undefined }) {
-  const label = online === undefined ? 'Comprobando…' : online ? 'Servidor local conectado' : 'Servidor local no disponible';
-  return <span role="status" className={`pill ${online ? 'ok' : online === false ? 'off' : ''}`} title={label}><span className="dot" />{online ? 'Conectado' : online === false ? 'Sin servidor' : 'Comprobando…'}</span>;
+  const label = online === undefined ? t('Comprobando…') : online ? t('Servidor local conectado') : t('Servidor local no disponible');
+  return <span role="status" className={`pill ${online ? 'ok' : online === false ? 'off' : ''}`} title={label}><span className="dot" />{online ? t('Conectado') : online === false ? t('Sin servidor') : t('Comprobando…')}</span>;
 }
 
 function Intro() {
   return (
     <section className="intro">
-      <h2>¿Te sale más barato en otra tienda?</h2>
+      <h2>{t('¿Te sale más barato en otra tienda?')}</h2>
       <ol>
-        <li>Abre tu carrito de AliExpress España o pulsa «Usar carrito de ejemplo».</li>
-        <li>Pulsa <b>Optimizar cesta</b>. Solo se leen los productos, nunca tus datos de pago ni tu dirección.</li>
-        <li>Compara el total con envío por tienda y elige. La extensión no compra ni paga nada por ti.</li>
+        <li>{t('Abre tu carrito de AliExpress España o pulsa «Usar carrito de ejemplo».')}</li>
+        <li>{t('Pulsa «Optimizar cesta». Solo se leen los productos, nunca tus datos de pago ni tu dirección.')}</li>
+        <li>{t('Compara el total con envío por tienda y elige. La extensión no compra ni paga nada por ti.')}</li>
       </ol>
     </section>
   );
@@ -414,21 +414,21 @@ function Summary({ data, analyzing, snapshot, count }: { data: AnalyzeResponse |
   return (
     <section className={`summary ${analyzing ? 'busy' : ''}`} aria-busy={analyzing} aria-live="polite">
       <div className={largeAmounts ? 'totals stacked' : 'totals'}>
-        <div><span className="label">Carrito actual</span><span className="value">{money(original)}</span></div>
+        <div><span className="label">{t('Carrito actual')}</span><span className="value">{money(original)}</span></div>
         <Icon name="arrow" />
-        <div><span className="label">Mejor combinación</span><span className="value strong">{money(total)}</span></div>
+        <div><span className="label">{t('Mejor combinación')}</span><span className="value strong">{money(total)}</span></div>
       </div>
-      {analyzing ? <p className="savings neutral">Buscando alternativas…</p> :
+      {analyzing ? <p className="savings neutral">{t('Buscando alternativas…')}</p> :
         diff !== undefined && diff > 0 && original !== undefined && original > 0 ? <p className="savings">
-          <span><Icon name="savings" />Ahorro estimado</span>
-          <b>{money(diff)} <span>({Math.round(100 * diff / original)} %)</span></b>
-        </p> : <p className="savings neutral">{diff === undefined ? 'Faltan costes para comparar los totales.' :
-          diff < 0 ? 'La propuesta supera el total actual.' : 'Sin ahorro con estas preferencias.'}</p>}
+          <span><Icon name="savings" />{t('Ahorro estimado')}</span>
+          <b>{money(diff)} <span>({percent(100 * diff / original)})</span></b>
+        </p> : <p className="savings neutral">{diff === undefined ? t('Faltan costes para comparar los totales.') :
+          diff < 0 ? t('La propuesta supera el total actual.') : t('Sin ahorro con estas preferencias.')}</p>}
       <div className="summary-meta">
-        <span>{count} {count === 1 ? 'producto' : 'productos'}{!analyzing && ` · ${STATUS_LABELS[best?.status ?? 'incomplete']}`}</span>
+        <span>{t(count === 1 ? '{0} producto' : '{0} productos', count)}{!analyzing && ` · ${STATUS_LABELS[best?.status ?? 'incomplete']}`}</span>
         <time dateTime={snapshot.capturedAt}>{time(snapshot.capturedAt)}</time>
-        {data && !analyzing && <span>{data.result.evaluated} {data.result.evaluated === 1 ? 'combinación evaluada' : 'combinaciones evaluadas'}
-          {total !== undefined && !!shippingKnown && ' · Con envío'}</span>}
+        {data && !analyzing && <span>{t(data.result.evaluated === 1 ? '{0} combinación evaluada' : '{0} combinaciones evaluadas', data.result.evaluated)}
+          {total !== undefined && !!shippingKnown && ' · ' + t('Con envío')}</span>}
       </div>
     </section>
   );
@@ -446,20 +446,20 @@ function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: strin
   const subtotal = itemsKnown ? selected.reduce((sum, l) => sum + l.unitPriceCents! * l.quantity, 0) : undefined;
   const partial = withShip.length < selected.length;
   return (
-    <section className="audit" aria-label="Auditoría de la cesta">
-      <h2><Icon name="receipt" />Auditoría rápida de la cesta</h2>
+    <section className="audit" aria-label={t('Auditoría de la cesta')}>
+      <h2><Icon name="receipt" />{t('Auditoría rápida de la cesta')}</h2>
       <dl>
-        <dt>Productos seleccionados</dt><dd>{selected.length} de {lines.length}</dd>
-        <dt>Subtotal de artículos</dt><dd>{subtotal === undefined ? 'Pendiente' : money(subtotal)}</dd>
-        <dt>Envío observado{partial && withShip.length > 0 && ' (parcial)'}</dt>
-        <dd>{totalShip === undefined ? 'Pendiente' : totalShip === 0 && !partial ? 'Gratis' : money(totalShip)}</dd>
+        <dt>{t('Productos seleccionados')}</dt><dd>{t('{0} de {1}', selected.length, lines.length)}</dd>
+        <dt>{t('Subtotal de artículos')}</dt><dd>{subtotal === undefined ? t('Pendiente') : money(subtotal)}</dd>
+        <dt>{t(partial && withShip.length > 0 ? 'Envío observado (parcial)' : 'Envío observado')}</dt>
+        <dd>{totalShip === undefined ? t('Pendiente') : totalShip === 0 && !partial ? t('Gratis') : money(totalShip)}</dd>
       </dl>
-      {partial && <p className="fine">{selected.length === 1 ? 'Falta confirmar el envío de este producto.' :
-        `Falta confirmar el envío de ${selected.length - withShip.length} de ${selected.length} productos.`}</p>}
-      {withShip.length > 1 && totalShip === undefined && <p className="fine">La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.</p>}
-      {source === 'aliexpress' && selected.length > 0 && <p className="fine">Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.</p>}
+      {partial && <p className="fine">{selected.length === 1 ? t('Falta confirmar el envío de este producto.') :
+        t('Falta confirmar el envío de {0} de {1} productos.', selected.length - withShip.length, selected.length)}</p>}
+      {withShip.length > 1 && totalShip === undefined && <p className="fine">{t('La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.')}</p>}
+      {source === 'aliexpress' && selected.length > 0 && <p className="fine">{t('Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.')}</p>}
       {importCount > 0 && <p className="warn"><Icon name="alert" /><span>
-        <b>Aviso de cargos de importación en {importCount} {importCount === 1 ? 'producto' : 'productos'}.</b> Es un aviso de la tienda, no un cargo por producto. Compara los gastos estimados en el resumen de cada cesta.
+        <b>{t(importCount === 1 ? 'Aviso de cargos de importación en {0} producto.' : 'Aviso de cargos de importación en {0} productos.', importCount)}</b> {t('Es un aviso de la tienda, no un cargo por producto. Compara los gastos estimados en el resumen de cada cesta.')}
       </span></p>}
     </section>
   );
@@ -470,17 +470,17 @@ function Winners({ data, plan }: { data: AnalyzeResponse; plan: PurchasePlan | u
   const alternative = plan && plan.id !== data.result.plans[0]?.id;
   const best = winningCart(alternative ? { ...data, result: { ...data.result, plans: [plan] } } : data);
   return <section className="direct">
-    <h2>{alternative ? 'Propuesta seleccionada' : best.status === 'cheaper' ? 'Cesta optimizada' : best.status === 'unchanged' ? 'Mantén tu cesta'
-      : best.status === 'no-baseline' ? 'Alternativas sin ahorro confirmado' : 'Faltan costes o equivalencias'}</h2>
+    <h2>{alternative ? t('Propuesta seleccionada') : best.status === 'cheaper' ? t('Cesta optimizada') : best.status === 'unchanged' ? t('Mantén tu cesta')
+      : best.status === 'no-baseline' ? t('Alternativas sin ahorro confirmado') : t('Faltan costes o equivalencias')}</h2>
     {best.links.map(item => <a className={item.marketplaceId === 'ebay-es' ? 'ebay' : ''} key={item.lineId} href={item.url} target="_blank" rel="noreferrer">
       <span>{item.quantity} × {item.title}
-        <small>{storeName(item.marketplaceId)} · {money(item.unitPriceCents)}/ud. {Object.values(item.variant).join(' · ')}</small>
+        <small>{storeName(item.marketplaceId)} · {t('{0}/ud.', money(item.unitPriceCents))} {Object.values(item.variant).join(' · ')}</small>
       </span>
       <Icon name="external" />
     </a>)}
     {best.status === 'cheaper' && !best.links.length && <small>{data.label.includes('SINTÉTICO')
-      ? 'El ejemplo no incluye enlaces de compra reales.' : 'Sin enlaces de compra verificados para esta propuesta.'}</small>}
-    <small className="privacy"><Icon name="shield" />El carrito original sigue intacto.{data.sharedWithMcp ? ' Resultado disponible en el MCP durante 5 min. Líneas seleccionadas y candidatos disponibles con get_cart_evidence.' : ''}</small>
+      ? t('El ejemplo no incluye enlaces de compra reales.') : t('Sin enlaces de compra verificados para esta propuesta.')}</small>}
+    <small className="privacy"><Icon name="shield" />{t('El carrito original sigue intacto.')}{data.sharedWithMcp ? ' ' + t('Resultado disponible en el MCP durante 5 min. Líneas seleccionadas y candidatos disponibles con get_cart_evidence.') : ''}</small>
   </section>;
 }
 
@@ -496,8 +496,8 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
       // El carrito actual ya aparece en el resumen y en «Por tienda»: no repetirlo como propuesta.
       if (seen.has(plan.id) || (i > 0 && plan.id === original.id)) continue;
       seen.add(plan.id);
-      list.push({ plan, title: plan.status === 'incomplete' ? 'Costes pendientes' : plan.id === original.id ? 'Carrito actual' :
-        i === 0 && original.totalCents !== undefined ? 'Más barato' : KIND_LABELS[plan.kind] });
+      list.push({ plan, title: plan.status === 'incomplete' ? t('Costes pendientes') : plan.id === original.id ? t('Carrito actual') :
+        i === 0 && original.totalCents !== undefined ? t('Más barato') : KIND_LABELS[plan.kind] });
     }
     return list;
   }, [result.plans, original.id, original.totalCents]);
@@ -516,8 +516,8 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
                 <span className="choice" aria-hidden="true">{plan.id === selected?.id && <Icon name="check" />}</span>
                 <span className="card-title">{title}</span>
                 <span className="card-total">{money(plan.totalCents)}</span>
-                <span className="card-meta">{changes === 0 ? 'Sin cambios' : `${changes} ${changes === 1 ? 'cambio' : 'cambios'}`}</span>
-                <span className="delta">{diff === undefined ? 'Pendiente' : diff === 0 ? 'Sin diferencia' :
+                <span className="card-meta">{changes === 0 ? t('Sin cambios') : t(changes === 1 ? '{0} cambio' : '{0} cambios', changes)}</span>
+                <span className="delta">{diff === undefined ? t('Pendiente') : diff === 0 ? t('Sin diferencia') :
                   <b className={diff > 0 ? 'good' : 'bad'}>{signedMoney(diff)}</b>}</span>
                 <span className="stores">{storesOf(plan).map(storeName).join(' + ')}</span>
               </button>
@@ -534,17 +534,17 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
 
 function lineAmount(s: PlanSelection) {
   if ('finalTotalCents' in s.offer && typeof s.offer.finalTotalCents === 'number')
-    return money(s.offer.finalTotalCents) + ' (total manual)';
+    return t('{0} (total manual)', money(s.offer.finalTotalCents));
   return money(s.offer.unitPriceCents === undefined ? undefined : s.offer.unitPriceCents * s.quantity);
 }
 
 function planToMarkdown(plan: PurchasePlan, label?: string): string {
   const lines: string[] = [
-    `# TrimCart — Plan recomendado`,
-    `- **Total:** ${money(plan.totalCents)} (${STATUS_LABELS[plan.status]})`,
-    `- ${FISCAL_NOTICE}. Comprueba los importes en la tienda.`,
+    `# ${t('TrimCart — Plan recomendado')}`,
+    `- **${t('Total:')}** ${money(plan.totalCents)} (${STATUS_LABELS[plan.status]})`,
+    `- ${t('{0}. Comprueba los importes en la tienda.', FISCAL_NOTICE)}`,
   ];
-  if (label) lines.push(`- **Origen de datos:** ${label}`);
+  if (label) lines.push(`- **${t('Origen de datos:')}** ${tx(label)}`);
   lines.push('');
   const byStore = new Map<MarketplaceId, PlanSelection[]>();
   for (const s of plan.selections) byStore.set(s.offer.marketplaceId, [...(byStore.get(s.offer.marketplaceId) ?? []), s]);
@@ -579,11 +579,11 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
   return (
     <section>
       <div className="section-title">
-        <h2>Cómo comprarlo</h2>
-        <button className="link" type="button" onClick={() => void copyMd()}><Icon name={copied === 'done' ? 'check' : 'copy'} />{copied === 'done' ? 'Copiado' : 'Copiar Markdown'}</button>
+        <h2>{t('Cómo comprarlo')}</h2>
+        <button className="link" type="button" onClick={() => void copyMd()}><Icon name={copied === 'done' ? 'check' : 'copy'} />{copied === 'done' ? t('Copiado') : t('Copiar Markdown')}</button>
       </div>
-      {copied === 'error' && <p role="alert">No se pudo copiar. Revisa el permiso del portapapeles.</p>}
-      {plan.status === 'incomplete' && <p className="warn">Faltan costes por confirmar: este plan no se puede comparar todavía.</p>}
+      {copied === 'error' && <p role="alert">{t('No se pudo copiar. Revisa el permiso del portapapeles.')}</p>}
+      {plan.status === 'incomplete' && <p className="warn">{t('Faltan costes por confirmar: este plan no se puede comparar todavía.')}</p>}
       {[...byStore].map(([store, selections]) => {
         const quotes = plan.quotes.filter(q => q.marketplaceId === store);
         // Una cotización parcial no acredita ni el total ni los portes de la tienda.
@@ -594,9 +594,9 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
           <div className={store === 'ebay-es' ? 'store ebay' : 'store'} key={store}>
             <div className="store-head">
               <strong>{storeName(store)}</strong>
-              <strong>{total === undefined ? 'Total pendiente' : money(total)}</strong>
-              {complete && quotes.some(q => q.orderGroupId === 'manual-cart') ? <small>Total manual · grupos desconocidos</small> :
-              <small>{shipping === undefined && total !== undefined ? 'Envío sin desglose' : 'Envío ' + shippingLabel(shipping)}{complete && quotes.length > 0 && ` · ${quotes.length} ${quotes.length === 1 ? 'pedido' : 'pedidos'}`}</small>}
+              <strong>{total === undefined ? t('Total pendiente') : money(total)}</strong>
+              {complete && quotes.some(q => q.orderGroupId === 'manual-cart') ? <small>{t('Total manual · grupos desconocidos')}</small> :
+              <small>{shipping === undefined && total !== undefined ? t('Envío sin desglose') : t('Envío {0}', shippingLabel(shipping))}{complete && quotes.length > 0 && ' · ' + t(quotes.length === 1 ? '{0} pedido' : '{0} pedidos', quotes.length)}</small>}
             </div>
             <ul>
               {selections.map(s => {
@@ -604,11 +604,11 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
                 const keep = isOriginal(s, line);
                 return (
                   <li key={s.lineId}>
-                    <span className={`tag ${keep ? 'keep' : 'swap'}`}>{keep ? 'Mantener' : store === 'aliexpress' ? 'Cambiar vendedor' : 'Comprar aquí'}</span>
+                    <span className={`tag ${keep ? 'keep' : 'swap'}`}>{keep ? t('Mantener') : store === 'aliexpress' ? t('Cambiar vendedor') : t('Comprar aquí')}</span>
                     <span className="item">{s.quantity} × {s.offer.title}</span>
                     <span className="price">{lineAmount(s)}</span>
-                    <small className="open">{['source' in s.offer ? String(s.offer.source) : 'Original', ...Object.values(s.offer.variant)].join(' · ')}</small>
-                    {!keep && productLink(s.offer.url) && <a className="open" href={productLink(s.offer.url)} target="_blank" rel="noreferrer">Abrir oferta</a>}
+                    <small className="open">{['source' in s.offer ? tx(String(s.offer.source)) : t('Original'), ...Object.values(s.offer.variant)].join(' · ')}</small>
+                    {!keep && productLink(s.offer.url) && <a className="open" href={productLink(s.offer.url)} target="_blank" rel="noreferrer">{t('Abrir oferta')}</a>}
                   </li>
                 );
               })}
@@ -616,7 +616,9 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
           </div>
         );
       })}
-      <p className="fine">Precios {plan.status === 'checkout-observed' ? 'vistos en el checkout' : 'estimados'}: confírmalos en cada tienda antes de pagar. Los productos que sustituyes los retiras tú del carrito.</p>
+      <p className="fine">{t(plan.status === 'checkout-observed'
+        ? 'Precios vistos en el checkout: confírmalos en cada tienda antes de pagar. Los productos que sustituyes los retiras tú del carrito.'
+        : 'Precios estimados: confírmalos en cada tienda antes de pagar. Los productos que sustituyes los retiras tú del carrito.')}</p>
     </section>
   );
 }
@@ -626,32 +628,32 @@ function Comparison({ data }: { data: AnalyzeResponse }) {
   const included = snapshot.lines.filter(l => l.selected);
   const complete = result.evaluatedPlans.filter(p => p.status !== 'incomplete');
   const rows: Array<{ ebay?: boolean; label: string; plan?: PurchasePlan | undefined; note?: string }> = [
-    { label: 'AliExpress, carrito actual', plan: result.original },
-    { label: 'AliExpress, optimizado', plan: complete.find(p => storesOf(p).every(s => s === 'aliexpress')) },
+    { label: t('AliExpress, carrito actual'), plan: result.original },
+    { label: t('AliExpress, optimizado'), plan: complete.find(p => storesOf(p).every(s => s === 'aliexpress')) },
   ];
   for (const m of marketplaces.filter(m => m.id !== 'aliexpress')) {
     const status = result.original.coverage[m.id];
     const missing = included.filter(l => !(data.offersByLine[l.lineId] ?? []).some(o => o.marketplaceId === m.id && o.match === 'exact')).length;
     const plan = complete.find(p => storesOf(p).length === 1 && storesOf(p)[0] === m.id);
-    rows.push({ ebay: m.id === 'ebay-es', label: `Todo en ${m.name}`, ...(plan ? { plan } : {}), ...(!plan ? { note: status && !['ok','manual'].includes(status) ? COVERAGE_LABELS[status] : missing ? `sin oferta para ${missing} de ${included.length}` : 'no comparable' } : {}) });
+    rows.push({ ebay: m.id === 'ebay-es', label: t('Todo en {0}', m.name), ...(plan ? { plan } : {}), ...(!plan ? { note: status && !['ok','manual'].includes(status) ? COVERAGE_LABELS[status] : missing ? t('sin oferta para {0} de {1}', missing, included.length) : t('no comparable') } : {}) });
   }
-  rows.push({ label: 'Multitienda', plan: complete.find(p => storesOf(p).length > 1) });
+  rows.push({ label: t('Multitienda'), plan: complete.find(p => storesOf(p).length > 1) });
   const coverage = result.original.coverage;
   return (
     <section>
-      <h2>Por tienda</h2>
+      <h2>{t('Por tienda')}</h2>
       <table className="compare">
         <tbody>
           {rows.map(r => (
             <tr className={r.ebay ? 'ebay' : ''} key={r.label}>
               <th scope="row">{r.label}</th>
-              <td>{r.plan ? money(r.plan.totalCents) : <span className="muted">{r.note ?? 'no comparable'}</span>}</td>
+              <td>{r.plan ? money(r.plan.totalCents) : <span className="muted">{r.note ?? t('no comparable')}</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="fine">Tiendas: {Object.entries(coverage).map(([id, st]) => `${storeName(id)} (${COVERAGE_LABELS[st]})`).join(', ')}.
-        Es la mejor combinación evaluada, no una garantía de que no exista algo más barato.</p>
+      <p className="fine">{t('Tiendas: {0}. Es la mejor combinación evaluada, no una garantía de que no exista algo más barato.',
+        Object.entries(coverage).map(([id, st]) => `${storeName(id)} (${COVERAGE_LABELS[st]})`).join(', '))}</p>
     </section>
   );
 }
@@ -677,44 +679,44 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
           <article className="line" key={line.lineId}>
             <div className="line-head">
               <div>
-                <strong>{line.title}</strong>
+                <strong>{line.title === 'Producto sin título' ? t('Producto sin título') : line.title}</strong>
                 <span className="muted">{[
                   ...Object.entries(line.variant).map(([k, v]) => `${k}: ${v}`),
-                  `${line.quantity} ud.`,
-                  ...(extra.shippingCents !== undefined ? [extra.shippingCents === 0 ? 'envío gratis' : `envío ${money(extra.shippingCents)}`] : []),
-                  ...(line.sellerId ? [`Vendedor ${line.sellerId}`] : []),
+                  t('{0} ud.', line.quantity),
+                  ...(extra.shippingCents !== undefined ? [extra.shippingCents === 0 ? t('envío gratis') : t('envío {0}', money(extra.shippingCents))] : []),
+                  ...(line.sellerId ? [t('Vendedor {0}', line.sellerId)] : []),
                 ].join(' · ')}</span>
               </div>
               <span className="price">{money(line.unitPriceCents)}</span>
             </div>
-            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de importación. Comprueba el país de envío y los recargos en la tienda.</p>}
-            {!line.selected ? <p className="reco keep">Producto sin seleccionar. Se excluye del cálculo.</p> :
-              swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {chosen && 'finalTotalCents' in swap ? lineAmount(chosen) : money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
-              : <p className="reco keep">Se mantiene en el carrito</p>}
+            {extra.importDutyNotice && <p className="warn"><Icon name="alert" />{t('Aviso de importación. Comprueba el país de envío y los recargos en la tienda.')}</p>}
+            {!line.selected ? <p className="reco keep">{t('Producto sin seleccionar. Se excluye del cálculo.')}</p> :
+              swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{t('{0} a {1}', storeName(swap.marketplaceId), chosen && 'finalTotalCents' in swap ? lineAmount(chosen) : money(swap.unitPriceCents))} {shortDate(swap.deliveryEstimate) ? t('· llega ~{0}', shortDate(swap.deliveryEstimate)!) : ''}</p>
+              : <p className="reco keep">{t('Se mantiene en el carrito')}</p>}
             {line.selected && review && <OriginalReview line={line} saved={reviews.get(line.lineId)} change={next => review(line.lineId, next)} />}
             {data?.aliQueries?.[line.lineId]?.skipped === 'cooldown' && (data.aliBatch
-              ? <p className="fine">AliExpress no consultado · pendiente de siguiente tanda después de la pausa.</p>
-              : <button className="link" onClick={() => prioritize(line.lineId)}>AliExpress no consultado · Buscar primero tras la pausa</button>)}
-            {data?.aliQueries?.[line.lineId]?.diagnostic === 'provider-empty-response' && <p className="fine">Error de catálogo: respuesta vacía no verificada.</p>}
+              ? <p className="fine">{t('AliExpress no consultado · pendiente de siguiente tanda después de la pausa.')}</p>
+              : <button className="link" onClick={() => prioritize(line.lineId)}>{t('AliExpress no consultado · Buscar primero tras la pausa')}</button>)}
+            {data?.aliQueries?.[line.lineId]?.diagnostic === 'provider-empty-response' && <p className="fine">{t('Error de catálogo: respuesta vacía no verificada.')}</p>}
             {data?.skippedAliLines?.includes(line.lineId) && (data.aliBatch
-              ? <p className="fine">Sin consultar en AliExpress · pendiente de siguiente tanda.</p>
-              : <button className="link" onClick={() => prioritize(line.lineId)}>Sin consultar en AliExpress · Buscar primero</button>)}
+              ? <p className="fine">{t('Sin consultar en AliExpress · pendiente de siguiente tanda.')}</p>
+              : <button className="link" onClick={() => prioritize(line.lineId)}>{t('Sin consultar en AliExpress · Buscar primero')}</button>)}
             {data?.aliBatch && data.aliQueries?.[line.lineId]?.status === 'error' && !data.aliQueries[line.lineId]?.skipped &&
               <button className="link" disabled={!!data.aliBatch.resumeAfter && Date.parse(data.aliBatch.resumeAfter) > Date.now()}
-                onClick={() => prioritize(line.lineId)}>Reintentar consulta (reinicia la tanda)</button>}
-            {priority === line.lineId && <button className="link" onClick={() => prioritize()}>Quitar prioridad de búsqueda</button>}
+                onClick={() => prioritize(line.lineId)}>{t('Reintentar consulta (reinicia la tanda)')}</button>}
+            {priority === line.lineId && <button className="link" onClick={() => prioritize()}>{t('Quitar prioridad de búsqueda')}</button>}
             {line.selected && !isLocked && <p className="search-links">
-              <span>Buscar alternativa · Búsqueda asistida; confirma variante, vendedor y origen</span>
-              {!q && <span>Sin referencia comercial segura. Abre la tienda y escribe solo tu búsqueda de producto.</span>}
-              <a href={q ? `https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc` : 'https://es.aliexpress.com/'} target="_blank" rel="noreferrer">AliExpress desde España<Icon name="external" /></a>
+              <span>{t('Buscar alternativa · Búsqueda asistida; confirma variante, vendedor y origen')}</span>
+              {!q && <span>{t('Sin referencia comercial segura. Abre la tienda y escribe solo tu búsqueda de producto.')}</span>}
+              {q && <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">{t('AliExpress desde España')}<Icon name="external" /></a>}
               <a href={q ? `https://es.aliexpress.com/wholesale?SearchText=${q}&SortType=price_asc` : 'https://es.aliexpress.com/'} target="_blank" rel="noreferrer">AliExpress ES<Icon name="external" /></a>
-              {targets.map(target => <a key={target.marketplaceId} href={target.url} target="_blank" rel="noreferrer">{storeName(target.marketplaceId)}<Icon name="external" /></a>)}
+              {targets.map(target => <a key={target.marketplaceId} href={target.url} target="_blank" rel="noreferrer">{target.marketplaceId === 'ebay-es' && target.query ? t('eBay UE') : storeName(target.marketplaceId)}<Icon name="external" /></a>)}
             </p>}
-            <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> No cambiar este producto</label>
-            <Manual {...(review ? { quantity: line.quantity } : {})} catalog={offers} expected={line.variant} offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
+            <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> {t('No cambiar este producto')}</label>
+            <Manual enabledMarketplaces={enabledMarketplaces} {...(review ? { quantity: line.quantity } : {})} catalog={offers} expected={line.variant} offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
               setManual([...manual.filter(o => o.lineId !== line.lineId), ...next.map(o => ({ ...o, lineId: line.lineId }))])} />
             {offers.length > 0 && <details>
-              <summary>{offers.length} {offers.length === 1 ? 'oferta encontrada' : 'ofertas encontradas'}</summary>
+              <summary>{t(offers.length === 1 ? '{0} oferta encontrada' : '{0} ofertas encontradas', offers.length)}</summary>
               <OfferGroups offers={offers} />
             </details>}
           </article>
@@ -729,26 +731,25 @@ function ApiBaseField({ settings, update }: { settings: Settings; update: (p: (s
   const invalid = !isLocalApi(address.trim());
   return (
     <fieldset>
-      <legend>Conexión</legend>
-      <label className="field">Dirección del servidor local
+      <legend>{t('Conexión')}</legend>
+      <label className="field">{t('Dirección del servidor local')}
         <input type="url" disabled={settings.apiEnabled} value={address} aria-invalid={invalid}
           onChange={e => setAddress(e.target.value)}
           onBlur={() => {
             const apiBase = address.trim();
             if (!invalid && apiBase !== settings.apiBase) update(s => ({ ...s, apiBase }));
           }} />
-      {invalid && <small role="alert">Usa HTTP con localhost o 127.0.0.1 y un puerto válido. Sigue activo {settings.apiBase}.</small>}
+      {invalid && <small role="alert">{t('Usa HTTP con localhost o 127.0.0.1 y un puerto válido. Sigue activo {0}.', settings.apiBase)}</small>}
       </label>
       <p className="fine" id="connection-note">
-        Al activar la conexión se envían la cesta abierta, las búsquedas, las ofertas y los filtros al servidor indicado.
-        Puede consultar tiendas y, con el puente MCP, compartir el resultado, las líneas seleccionadas y sus candidatos durante 5 minutos.
+        {t('Al activar la conexión se envían la cesta abierta, las búsquedas, las ofertas y los filtros al servidor indicado. Puede consultar tiendas y, con el puente MCP, compartir el resultado, las líneas seleccionadas y sus candidatos durante 5 minutos.')}
       </p>
       <label className="check"><input type="checkbox" checked={settings.apiEnabled} disabled={invalid}
         aria-describedby="connection-note" onChange={e => {
           const apiEnabled = e.target.checked;
           update(s => ({ ...s, apiEnabled, apiBase: address.trim() }));
-        }} /> Usar API local o puente MCP</label>
-      {settings.apiEnabled && <small>Desactiva la conexión para cambiar la dirección o calcular solo en el navegador.</small>}
+        }} /> {t('Usar API local o puente MCP')}</label>
+      {settings.apiEnabled && <small>{t('Desactiva la conexión para cambiar la dirección o calcular solo en el navegador.')}</small>}
     </fieldset>
   );
 }
@@ -760,34 +761,34 @@ function Preferences({ settings, update }: { settings: Settings; update: (p: (s:
   return (
     <section className="stack prefs">
       <fieldset>
-        <legend>Tiendas</legend>
+        <legend>{t('Tiendas')}</legend>
         {['amazon-es', 'ebay-es', 'pccomponentes'].map(id => (
           <label className="check" key={id}><input type="checkbox" checked={c.enabledMarketplaces.includes(id)} onChange={() => toggleStore(id)} /> {storeName(id)}</label>
         ))}
-        <label className="check"><input type="checkbox" checked={c.includeEuWarehouses} onChange={e => set({ includeEuWarehouses: e.target.checked })} /> Incluir envíos desde almacenes de la UE</label>
+        <label className="check"><input type="checkbox" checked={c.includeEuWarehouses} onChange={e => set({ includeEuWarehouses: e.target.checked })} /> {t('Incluir envíos desde almacenes de la UE')}</label>
       </fieldset>
       <fieldset>
-        <legend>Condiciones</legend>
-        <label className="check"><input type="checkbox" checked disabled /> Solo el mismo producto exacto</label>
+        <legend>{t('Condiciones')}</legend>
+        <label className="check"><input type="checkbox" checked disabled /> {t('Solo el mismo producto exacto')}</label>
         <label className="check"><input type="checkbox" checked={c.ownedMemberships.includes('amazon-prime')}
-          onChange={e => set({ ownedMemberships: e.target.checked ? [...c.ownedMemberships, 'amazon-prime'] : c.ownedMemberships.filter(m => m !== 'amazon-prime') })} /> Tengo Amazon Prime</label>
-        <label className="field">Ahorro mínimo para proponer un cambio (€)
+          onChange={e => set({ ownedMemberships: e.target.checked ? [...c.ownedMemberships, 'amazon-prime'] : c.ownedMemberships.filter(m => m !== 'amazon-prime') })} /> {t('Tengo Amazon Prime')}</label>
+        <label className="field">{t('Ahorro mínimo para proponer un cambio (€)')}
           <input type="number" min={0} step={0.5} value={c.minSavingsCents / 100}
             onChange={e => { const v = Math.round(Number(e.target.value) * 100); if (Number.isSafeInteger(v) && v >= 0) set({ minSavingsCents: v }); }} /></label>
-        <label className="field">Valoración mínima del vendedor
+        <label className="field">{t('Valoración mínima del vendedor')}
           <select value={c.minSellerRating ?? ''} onChange={e => { const { minSellerRating: _drop, ...rest } = c; update(s => ({ ...s, constraints: e.target.value ? { ...rest, minSellerRating: Number(e.target.value) } : rest })); }}>
-            <option value="">Cualquiera</option><option value="4">4 o más</option><option value="4.5">4,5 o más</option>
+            <option value="">{t('Cualquiera')}</option><option value="4">{t('4 o más')}</option><option value="4.5">{t('4,5 o más')}</option>
           </select></label>
-        <label className="field">Recibirlo antes de
+        <label className="field">{t('Recibirlo antes de')}
           <input type="date" value={c.maxDeliveryDate?.slice(0, 10) ?? ''}
             onChange={e => { const { maxDeliveryDate: _drop, ...rest } = c; update(s => ({ ...s, constraints: e.target.value ? { ...rest, maxDeliveryDate: `${e.target.value}T23:59:59Z` } : rest })); }} /></label>
       </fieldset>
       <ApiBaseField settings={settings} update={update} />
       <button className="secondary" type="button" onClick={async () => {
-        if (!window.confirm('¿Borrar las preferencias y cerrar los resultados y formularios de este panel? Los resultados ya enviados al MCP caducan por separado.')) return;
+        if (!window.confirm(t('¿Borrar las preferencias y cerrar los resultados y formularios de este panel? Los resultados ya enviados al MCP caducan por separado.'))) return;
         await clearSettings();
         location.reload();
-      }}>Borrar datos del panel</button>
+      }}>{t('Borrar datos del panel')}</button>
     </section>
   );
 }

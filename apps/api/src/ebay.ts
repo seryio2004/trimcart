@@ -106,11 +106,14 @@ export function mapEbayDetail(raw: unknown, summary: EbayOffer, line: CartLine, 
   const keys = new Map<string,string[]>();
   const allowed = new Set(['color','colour','size','length','width','height','voltage','material','talla','tamano','capacidad','storage capacity','model','modelo']);
   for (const rawAspect of (Array.isArray(d.localizedAspects) ? d.localizedAspects.slice(0,100) : [])) {
-    const aspect = record(rawAspect), name=normalizeVariantKey(str(aspect.localizedName) ?? '');
+    const aspect = record(rawAspect), name=normalizeVariantKey(str(aspect.name) ?? '');
     if (!allowed.has(name)) continue;
-    const values=Array.isArray(aspect.localizedValues) ? aspect.localizedValues.map(commercialValue) : [];
+    // OAS Item.localizedAspects references TypedNameValue (name/type/value),
+    // not the unrelated Aspect (localizedName/localizedValues). Reject arrays
+    // and unknown types, and ambiguous duplicate values instead of guessing.
+    const value=aspect.type === 'STRING' ? commercialValue(aspect.value) : undefined;
     const seen=keys.get(name) ?? [];
-    keys.set(name,[...seen,...(values.length && values.every(Boolean) ? values as string[] : [''])]);
+    keys.set(name,[...seen,value ?? '']);
   }
   for (const [key, values] of keys) if (values.length && values[0] && values.every(v => v===values[0])) offer.variant[key]=values[0];
   const lot = integer(d.lotSize); if (lot !== undefined && lot > 0) offer.reportedLotSize=lot;

@@ -282,7 +282,8 @@ test('URL individual necesita una referencia, la oferta manual detecta la tienda
 test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true, viewport: { width: 360, height: 800 },
-    args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist],
+    args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist, '--lang=es'],
+    env: { ...process.env, LANGUAGE: 'es' },
   });
   try {
     const calls: string[] = [];
@@ -514,7 +515,7 @@ for (const connected of [false, true]) {
     await page.setViewportSize({ width: 360, height: 800 });
     if (!connected) await page.clock.install();
     await page.addInitScript(enabled => {
-      if (!enabled) localStorage.removeItem('settings.v1');
+      if (!enabled) { localStorage.removeItem('settings.v1'); localStorage.removeItem('settings.v2'); }
       Object.assign(window, { chrome: {
         windows: { getCurrent: async () => ({ id: 5 }) },
         storage: { session: { get: async () => ({}), onChanged: { addListener() {}, removeListener() {} } } },
@@ -622,6 +623,54 @@ test('SINTÉTICO · al revisar un anuncio se usa la ficha directa sin asumir por
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
 });
 
+test.describe('en inglés', () => {
+  test.use({ locale: 'en-US' });
+  const spanish = /[¿¡ñ]|\b(?:envío|tienda|carrito|cesta|oferta|pendiente|producto|ahorro|precio|buscar|sin|para|con)\b/i;
+
+  test('SINTÉTICO · el panel completo se muestra en inglés', async ({ page }) => {
+    await page.goto(panelUrl);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.summary')).toContainText('combinations evaluated');
+    await expect(page.locator('.summary .strong')).toContainText(/^€\d+\.\d\d$/);
+    // Los títulos y variantes son datos de la tienda y no se traducen.
+    const chrome = () => page.locator('main').evaluate(main => {
+      const copy = main.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.item, .open, .line-head, .candidate strong, .direct a, .reco').forEach(node => node.remove());
+      return [copy.textContent, ...[...copy.querySelectorAll('[aria-label],[placeholder],[title]')]
+        .flatMap(node => ['aria-label', 'placeholder', 'title'].map(name => node.getAttribute(name)))].join(' | ');
+    });
+    for (const tab of ['Proposals', /^Products/, 'Preferences']) {
+      await page.getByRole('tab', { name: tab }).click();
+      expect(await chrome()).not.toMatch(spanish);
+      if (tab instanceof RegExp) await expect(page.locator('.search-links').first()).toContainText('Assisted search; confirm variant, seller and origin');
+    }
+    await page.getByRole('button', { name: 'Single product' }).click();
+    await page.getByRole('textbox', { name: 'Product', exact: true }).fill('BME280');
+    await page.getByLabel(/SYNTHETIC catalogue/).check();
+    await page.getByRole('button', { name: 'Find cheapest option' }).click();
+    await expect(page.locator('.winner')).toContainText('€3.80');
+    await expect(page.locator('.alternatives')).toContainText('Incompatible variant');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('la extensión MV3 sigue el idioma de Chrome', async () => {
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium', headless: true, viewport: { width: 360, height: 800 },
+      args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist, '--lang=en-US'],
+      env: { ...process.env, LANGUAGE: 'en_US' },
+    });
+    try {
+      const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+      const page = await context.newPage();
+      await page.goto(new URL('/sidepanel.html', worker.url()).href);
+      await page.getByRole('button', { name: 'Use example cart' }).click();
+      await expect(page.locator('.summary')).toContainText('combinations evaluated');
+      expect(await page.evaluate(() => chrome.runtime.getManifest().name)).toBe('TrimCart — Cart optimiser');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await context.close(); }
+  });
+});
+
 test('SINTÉTICO · PcComponentes habilitable, búsqueda pública mínima por línea y sin consultas a las tiendas', async ({page}) => {
   const externalRequests:string[]=[];
   page.on('request',req=>{ if(/(?:amazon\.es|pccomponentes\.com|ebay\.es)\//.test(req.url())) externalRequests.push(req.url()); });
@@ -631,7 +680,8 @@ test('SINTÉTICO · PcComponentes habilitable, búsqueda pública mínima por l�
   const links=page.locator('.line .search-links').first();
   await expect(links.getByRole('link',{name:'PcComponentes'})).toHaveAttribute('href',/^https:\/\/www\.pccomponentes\.com\//);
   await expect(links.getByRole('link',{name:'Amazon.es'})).toHaveAttribute('href',/^https:\/\/www\.amazon\.es\//);
-  await expect(links.getByRole('link',{name:'eBay.es'})).toHaveAttribute('href',/^https:\/\/www\.ebay\.es\//);
+  const ebayHref=await links.getByRole('link',{name:'eBay UE'}).getAttribute('href');
+  const ebay=new URL(ebayHref!);expect(ebay.hostname).toBe('www.ebay.es');expect(ebay.searchParams.get('_nkw')).toBeTruthy();expect(ebay.searchParams.get('_sop')).toBe('15');expect(ebay.searchParams.get('LH_BIN')).toBe('1');expect(ebay.searchParams.get('LH_PrefLoc')).toBe('3');
   await page.locator('#tab-settings').click();
   const toggle=page.getByRole('checkbox',{name:'PcComponentes'});
   await expect(toggle).toBeChecked(); await toggle.uncheck();
@@ -639,4 +689,44 @@ test('SINTÉTICO · PcComponentes habilitable, búsqueda pública mínima por l�
   await expect(links.getByRole('link',{name:'PcComponentes'})).toHaveCount(0);
   await expect(links.getByRole('link',{name:'Amazon.es'})).toHaveCount(1);
   expect(externalRequests).toEqual([]);
+
+});
+
+for (const locale of ['es-ES','en-US']) test.describe(`PcComponentes · ${locale}`,()=>{
+  test.use({locale});
+  test('SINTÉTICO · preferencias antiguas, oferta 10€ → 5€ y desactivación explícita',async({page})=>{
+    const en=locale==='en-US';const tr=(es:string,english:string)=>en?english:es;
+    await page.addInitScript(()=>{
+      localStorage.removeItem('settings.v2');localStorage.setItem('settings.v1',JSON.stringify({apiEnabled:false,constraints:{enabledMarketplaces:['aliexpress','amazon-es','ebay-es']}}));
+      Object.assign(window,{chrome:{windows:{getCurrent:async()=>({id:5})},storage:{session:{get:async()=>({}),onChanged:{addListener(){},removeListener(){}}}},runtime:{id:'SINTETICO',sendMessage:async()=>({ok:true,source:'aliexpress',snapshot:{
+        fingerprint:'SINTETICO',market:'ES-peninsula',capturedAt:new Date().toISOString(),lines:[{lineId:'a',productId:'123',sellerId:'456',marketplaceId:'aliexpress',title:'SINTÉTICO Z42',unitPriceCents:1000,quantity:1,variant:{sku:'azul'},selected:true,locked:false,url:'https://es.aliexpress.com/item/123.html'}]}})}}});
+    });
+    await page.goto(panelUrl.split('?')[0]!);
+    await page.getByRole('button',{name:tr('Optimizar cesta','Optimise basket')}).click();
+    await page.getByRole('tab',{name:new RegExp(tr('Productos','Products'))}).click();
+    const original=page.locator('.original-review'), manual=page.locator('.line .manual');
+    await original.locator('summary').click();await manual.locator(':scope > summary').click();
+    await manual.getByLabel(tr('Tienda','Store')).selectOption('pccomponentes');
+    await manual.getByLabel(tr('URL de la oferta','Offer URL')).fill('https://www.pccomponentes.com/producto-z42');
+    await manual.getByLabel(tr('Título del anuncio','Listing title')).fill('SINTÉTICO Z42');
+    await manual.getByLabel(tr('Variante','Variant')).fill('sku=azul');
+    await manual.getByLabel(new RegExp(tr('Precio unitario','Unit price'))).fill('5');
+    for (const form of [original,manual]) {
+      await form.getByLabel(tr('Marca','Brand'),{exact:true}).fill('MarcaZ');
+      await form.getByLabel(tr('Modelo / MPN','Model / MPN')).fill('Z42');
+      await form.getByLabel(tr('Unidades por pack','Units per pack')).fill('1');
+      await form.getByLabel(tr('Estado','Condition')).selectOption('new');
+      await form.getByLabel(new RegExp(tr('Envío total','Total shipping'))).fill('0');
+      await form.getByRole('button',{ name:new RegExp(tr('Guardar','Save')) }).click();
+    }
+    await expect(page.locator('.reco')).toContainText('PcComponentes');
+    await expect(page.locator('.summary .savings')).toContainText(tr('5,00','€5.00'));
+    await page.getByRole('tab',{name:tr('Preferencias','Preferences')}).click();
+    const toggle=page.getByRole('checkbox',{name:'PcComponentes'});await expect(toggle).toBeChecked();await toggle.uncheck();
+    await page.getByRole('tab',{name:new RegExp(tr('Productos','Products'))}).click();
+    await expect(manual).toContainText(tr('Oferta excluida: PcComponentes','Offer excluded: PcComponentes'));
+    await expect(page.locator('.reco')).toContainText(tr('Se mantiene en el carrito','Stays in the cart'));
+    const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('settings.v2')??'null'));
+    expect(persisted.constraints.enabledMarketplaces).not.toContain('pccomponentes');
+  });
 });

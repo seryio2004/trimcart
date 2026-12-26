@@ -2,13 +2,13 @@ import type { CartLine } from '@cp/core';
 
 const STOP_WORDS = new Set([
   'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'en', 'con', 'sin', 'para', 'por', 'al', 'a',
-  'the', 'for', 'with', 'and', 'or', 'of', 'to', 'in', 'on', 'new', 'original', 'hot', 'pcs', 'lot', 'set', 'kit',
+  'uds','ud','unids','unidades','piezas','lote','unid','unidad','nuevo','nueva','the', 'for', 'with', 'and', 'or', 'of', 'to', 'in', 'on', 'new', 'original', 'hot', 'pcs', 'lot', 'set', 'kit',
 ]);
 
-const UNIT_TOKEN = /^\d+(?:\.\d+)?(?:v|mv|a|ma|w|mw|hz|khz|mhz|ghz|mm|cm|m|g|kg|mb|gb|tb|kb|mah|ohm|k|uf|nf|pf|bit|pin|pins|ch|pcs)$/i;
+const UNIT_TOKEN = /^(?:\d+(?:[.,]\d+)?(?:[-/x*]\d+(?:[.,]\d+)?)*(?:v|mv|a|ma|w|mw|hz|khz|mhz|ghz|mm|cm|m|g|kg|mb|gb|tb|kb|mah|ah|ohm|ohms|k|uf|nf|pf|bit|pin|pins|ch|pcs|awg|vdc|vac|db|rpm|ω)|(?:v|mv|a|ma|w|mw)\/\d+(?:[.,]\d+)?(?:v|mv|a|ma|w|mw)|\d+(?:[x×]\d+)+)$/i;
 
 /** Solo abrevia títulos largos. La coincidencia se valida con la línea original. */
-export function titleKeywords(title: string): string {
+export function titleKeywords(title: string, limit = 3): string {
   const clean = title.replace(/\s+/gu, ' ').trim();
   if (clean.length <= 60) return clean;
   const tokens = clean.match(/[\p{L}\p{N}]+(?:[.+/-][\p{L}\p{N}]+)*/gu) ?? [];
@@ -17,16 +17,16 @@ export function titleKeywords(title: string): string {
   const words: string[] = [];
   for (const token of tokens) {
     const key = token.toLowerCase();
-    if (seen.has(key) || STOP_WORDS.has(key) || UNIT_TOKEN.test(key)) continue;
+    if (seen.has(key) || STOP_WORDS.has(key) || UNIT_TOKEN.test(key) || /^\d+(?:[.,/+*-]\d+)*$/.test(key) || /^(?:unids?|uds?|pcs)\/(?:lote|set)$/.test(key)) continue;
     seen.add(key);
     if (token.length >= 4 && /\p{L}/u.test(token) && /\d/.test(token)) models.push(token);
     else words.push(token);
   }
   const picked: string[] = [];
-  for (const token of [...models, ...words]) {
+  for (const token of [...models.slice(0, limit === 3 ? limit : Math.max(1,limit-2)), ...words]) {
     if ([...picked, token].join(' ').length > 60) continue;
     picked.push(token);
-    if (picked.length === 3) break;
+    if (picked.length === limit) break;
   }
   return picked.join(' ') || clean.slice(0, 60);
 }
@@ -54,6 +54,8 @@ export function selectedSkuKeywords(line: Pick<CartLine,'title'|'variant'>): str
   return tokens.join(' ');
 }
 
+const unsafeQuery = (text:string) => /@|https?:|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|es|io|invalid|info|dev)(?:\b|\/)|\d[\d ()+-]{7,}\d|personaliz|custom|gravado|grabado|engraving|nombre|name:|direcci[oó]n|address/i.test(text);
+
 /** Consulta pública mínima, no título/atributos libres del comprador. Un código
  * sirve para encontrar una ficha, nunca para certificar su identidad. */
 export function commercialSearchTerm(line: Pick<CartLine, 'title'|'variant'|'gtin'|'brand'|'mpn'>): string | undefined {
@@ -61,20 +63,20 @@ export function commercialSearchTerm(line: Pick<CartLine, 'title'|'variant'|'gti
   if (gtin && /^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(gtin)) return gtin;
   const cleanField = (s?: string) => s?.normalize('NFKC').trim();
   const brand = cleanField(line.brand), mpn = cleanField(line.mpn);
-  if (brand && mpn && /^[\p{L}\p{N}.-]+(?: [\p{L}\p{N}.-]+){0,2}$/u.test(brand) && brand.length <= 40 &&
-      /^[A-Z0-9][A-Z0-9.+/-]{0,39}$/i.test(mpn) && !/\d{8,}/.test(mpn)) return `${brand} ${mpn}`;
+  if (brand && mpn && !unsafeQuery(brand) && !unsafeQuery(mpn) && /^[\p{L}\p{N}.-]+(?: [\p{L}\p{N}.-]+){0,2}$/u.test(brand) && brand.length <= 40 &&
+      /^[A-Z0-9][A-Z0-9.+/-]*(?: [A-Z0-9][A-Z0-9.+/-]*){0,2}$/i.test(mpn) && mpn.length <= 40 && !/\d{8,}/.test(mpn) && !UNIT_TOKEN.test(mpn)) return `${brand} ${mpn}`;
   const title = line.title.normalize('NFKC').trim();
   // No deducir búsquedas de títulos con texto personalizado, datos de contacto o enlaces.
-  if (/@|https?:|www\.|\d[\d ()+-]{7,}\d|personaliz|custom|gravado|grabado|engraving|nombre|name:|direcci[oó]n|address/i.test(title)) return undefined;
+  if (unsafeQuery(title)) return undefined;
   const sku = selectedSkuKeywords(line);
   if (sku) return sku;
-  const tokens = title.match(/[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*/g) ?? [];
-  const models = [...new Set(tokens.filter(t => t.length >= 4 && t.length <= 24 && /[a-z]/i.test(t) && /\d/.test(t) && !UNIT_TOKEN.test(t)))];
-  if (models.length === 1) return models[0];
-  // Títulos genéricos solo si todos sus términos son de vocabulario comercial cerrado.
-  const words = new Set([...SKU_WORDS, 'usb','c','a','hdmi','cable','cables','adaptador','adapter','charger','cargador','power','fuente','alimentacion','alimentación','connector','conector','resistor','resistencia','capacitor','condensador','battery','bateria','batería','switch','interruptor','mouse','raton','ratón','keyboard','teclado']);
-  if (tokens.length && tokens.length <= 5 && tokens.every(t => words.has(t.toLowerCase()) || STOP_WORDS.has(t.toLowerCase()) || UNIT_TOKEN.test(t))) return tokens.join(' ');
-  return undefined;
+  // Acortar el título público con el mismo selector de términos del catálogo.
+  // En referencias ambiguas se retienen varios modelos; el matching sigue sin
+  // autorizar sustitución hasta confirmar identidad/variante de la ficha.
+  const query = titleKeywords(title.replace(/[^\p{L}\p{N} .+\/-]/gu,' ').replace(/\s+/gu,' ').trim(),6);
+  const tokens = query.match(/[\p{L}\p{N}]+(?:[.+/-][\p{L}\p{N}]+)*/gu) ?? [];
+  if (!tokens.some(token => /\p{L}/u.test(token) && !UNIT_TOKEN.test(token) && !STOP_WORDS.has(token.toLowerCase()) && !/^(?:awg|ohm|v|mv|a|ma|w|mw|hz|khz|mhz|ghz|mm|cm|m|g|kg|mb|gb|tb|kb|mah|uf|nf|pf|bit|pin|pins|ch|pcs|db|rpm)$/i.test(token))) return undefined;
+  return query;
 }
 
 export const EXTERNAL_STORES = ['amazon-es', 'pccomponentes', 'ebay-es'] as const;
@@ -86,7 +88,7 @@ export function externalSearchTargets(line: Pick<CartLine,'title'|'variant'|'gti
   const q = query ? encodeURIComponent(query) : undefined;
   const urls = { 'amazon-es': q ? `https://www.amazon.es/s?k=${q}` : 'https://www.amazon.es/',
     pccomponentes: q ? `https://www.pccomponentes.com/buscar/?query=${q}` : 'https://www.pccomponentes.com/',
-    'ebay-es': q ? `https://www.ebay.es/sch/i.html?_nkw=${q}` : 'https://www.ebay.es/' };
+    'ebay-es': q ? `https://www.ebay.es/sch/i.html?_nkw=${q}&_sop=15&LH_BIN=1&LH_PrefLoc=3` : 'https://www.ebay.es/' };
   return EXTERNAL_STORES.filter(id => enabled.includes(id)).map(marketplaceId => ({ marketplaceId, url: urls[marketplaceId],
     query: query ?? null, mode:'assisted' as const, status:'not-queried' as const }));
 }

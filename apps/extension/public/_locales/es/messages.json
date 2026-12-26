@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TrimCart — Optimizador de carrito"
+  },
+  "extDescription": {
+    "message": "Lee tu carrito de AliExpress España, compara alternativas entre tiendas y propone la combinación más barata."
+  },
+  "actionTitle": {
+    "message": "Optimizar cesta"
+  },
+  "panelLang": {
+    "message": "es"
+  }
+}

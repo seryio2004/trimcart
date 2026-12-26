@@ -6,5 +6,5 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   forbidOnly: !!process.env.CI,
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [{ name: 'chromium', use: { browserName: 'chromium', locale: 'es-ES' } }],
 });
