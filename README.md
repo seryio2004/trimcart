@@ -1,10 +1,12 @@
 # TrimCart
 
-![TrimCart — Tu carrito de AliExpress, por menos](docs/trimcart-hero.png)
+![TrimCart — Ilustración del panel (Nivel fiscal C) y de las cotizaciones históricas del 14/12/2026](docs/trimcart-hero.png)
 
-TrimCart compara una cesta de AliExpress España o un producto individual en euros. El panel de Chrome muestra alternativas, costes pendientes y una lista de compra por tienda. Tú revisas las ofertas y haces cualquier cambio en la tienda. La extensión nunca modifica la cesta ni inicia pedidos o pagos.
+*Panel ilustrado: las cifras proceden de una comparación manual de checkout del 14/12/2026, no de una búsqueda automática en la extensión.*
 
-![Caso real medido el 14/12/2026: dos BME280 en dos vendedores (16,71 €) frente al mismo anuncio (10,41 €, −38 %)](docs/trimcart-customs.png)
+**TrimCart está diseñado como un combo de agente de IA + extensión de Chrome + servidor MCP**, con el mismo motor determinista de comparación en céntimos. La extensión lee una cesta de AliExpress España o un producto individual en euros bajo tu acción; muestra candidatos, costes pendientes y una lista de compra por tienda. El MCP permite consultar los resultados y comparar referencias y ofertas que un asistente aporta. Un agente con acceso autorizado a un navegador **puede ayudarte a buscar y contrastar fichas y cotizaciones visibles**, incluso si el catálogo no devuelve suficientes datos. Tú autorizas y revisas cualquier acción sobre la tienda. La extensión y el MCP no modifican tu cesta ni inician pedidos o pagos.
+
+**Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. La integración automática de esas evidencias de navegador y catálogo está pendiente.
 
 **Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
 
@@ -13,30 +15,54 @@ TrimCart compara una cesta de AliExpress España o un producto individual en eur
 | Leer la cesta, comparar ofertas manuales o probar el ejemplo | [Extensión](#instalar-la-extensión) | Nada |
 | Buscar en catálogos de AliExpress o eBay sin asistente | [API local](#api-local-sin-mcp) y [credenciales](#proveedores-opcionales) del comercio | Conexión en el panel |
 | Consultar desde un asistente la última cesta del panel | [MCP con puente](#mcp-con-puente-a-chrome) | `--extension` y conexión en el panel |
+| Contrastar candidatos con ayuda de un agente | [Flujo agente + extensión](#flujo-agente--extensión) | MCP opcional y acceso autorizado a las fichas visibles |
 | Comparar productos que das al asistente sin abrir Chrome | [MCP independiente](#mcp-independiente) | Cliente MCP por stdio |
 
-> **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.  
+> **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas compatibles en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática desde la extensión en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.
+>
 > **★ Meta — 100 estrellas en GitHub:** si el repositorio llega a **100 ★**, me plantearé subir TrimCart a la Chrome Web Store y alojar la API en mi servidor para que nadie tenga que solicitar su propia API de AliExpress.
 
 ## Instalar la extensión
 
-Usa Chrome de escritorio 116 o superior. Si ya tienes **`comparador-precios-extension.zip`**, descomprímelo en una carpeta permanente y salta al paso 1. Para usar solo ese paquete no necesitas Node.js.
+Necesitas **Chrome de escritorio 116 o superior**. Elige **una** vía:
 
-Para compilar desde el repositorio instala Node.js 22 o superior y npm. Ejecuta los comandos de esta guía desde la raíz del proyecto. Si ya tienes una copia, empieza por `npm ci`.
+- **Ya tienes el ZIP de la extensión:** extrae `comparador-precios-extension.zip` en una carpeta permanente. No necesitas Node, un servidor ni claves. Usa la carpeta extraída en el paso de Chrome.
+- **Partes del código (también en Windows/PowerShell):** instala Git, Node.js **24.x** y npm. Desde una terminal ejecuta:
 
 ```bash
 git clone https://github.com/seryio2004/trimcart.git
 cd trimcart
 npm ci
-npm run build
+npm run build -w apps/extension
 ```
 
-1. Abre `chrome://extensions` y activa **Modo desarrollador**.
-2. Pulsa **Cargar descomprimida** y elige `apps/extension/dist/` o la carpeta extraída que contiene directamente `manifest.json`.
-3. Fija TrimCart en la barra de Chrome. Pulsa el icono en una pestaña web normal para abrir el panel.
-4. Comprueba que aparece **Solo navegador**. Pulsa **Usar carrito de ejemplo**. Deberías ver propuestas, un total en euros y el origen **SINTÉTICO**.
+Si ya tienes el repositorio, abre la terminal en la raíz (donde está `package-lock.json`) y ejecuta solo los dos comandos de npm. El resultado debe incluir **`apps/extension/dist/manifest.json`**. La compilación no deja un servidor abierto.
 
-Para actualizar una instalación desde el código, recompila, pulsa **Recargar** en la tarjeta de TrimCart y vuelve a abrir el panel. Para distribuir una copia local ejecuta `npm run package`. El ZIP contiene únicamente la extensión. La API y el MCP necesitan el repositorio y las dependencias instaladas.
+**Cargar y comprobar en Chrome:**
+
+1. Escribe `chrome://extensions` en la barra de direcciones y activa **Modo desarrollador**.
+2. Pulsa **Cargar descomprimida** y selecciona **`apps/extension/dist/`** (en Windows, `apps\extension\dist`) o la carpeta extraída del ZIP que contiene directamente `manifest.json`. No selecciones el ZIP, la raíz del repo ni `apps/extension/src/`.
+3. En el menú de extensiones de Chrome, fija **TrimCart**. Abre una pestaña web normal, no `chrome://extensions`, y pulsa el icono. Se abre el panel lateral en **Solo navegador**.
+4. **Prueba sin cuenta ni tienda:** pulsa **Usar carrito de ejemplo**. El panel debe mostrar **SINTÉTICO**, un total en euros y propuestas. Eso valida el arranque local, no una cotización real de AliExpress. Para una cesta tuya, sigue [Comparar una cesta](#comparar-una-cesta).
+
+**Durante el desarrollo:** `npm run dev:ext` recompila al guardar (no es un servidor web). Tras cada cambio pulsa **Recargar** en la tarjeta de la extensión y vuelve a abrir el panel. Para crear tu propio ZIP ejecuta `npm run package` desde la raíz: produce `comparador-precios-extension.zip` junto a `package.json`, sin API ni MCP. Para compilar también el MCP, usa `npm run build`.
+
+## Qué se midió en AliExpress
+
+El 26/12/2026, en España peninsular, se compararon dos formas de pedir dos módulos anunciados como BME280 3,3 V sin soldar. **BB** reúne ambas unidades en el anuncio B; **AB** reparte las unidades entre dos anuncios de vendedores distintos.
+
+| Cotización del checkout | Subtotal | Envío | Gastos de importación estimados | Total |
+| --- | ---: | ---: | ---: | ---: |
+| BB: dos unidades de B | 34,58 € | Gratis | 6,05 € | 40,63 € |
+| AB: una de A y una de B | 34,58 € | Gratis | 12,10 € | 46,68 € |
+
+**6,05 € menos en la cotización real de importación**, con el mismo subtotal y los mismos portes. Fue una comparación manual antes de pagar, independiente de la extensión. No se compró nada. No se observaron códigos HS/NC/TARIC ni se aisló el efecto del vendedor, del anuncio o del envío. **Nivel fiscal C:** TrimCart compara costes disponibles; no calcula aranceles ni garantiza ese ahorro en otra cesta. [Siete lecturas, variantes y límites](docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md).
+
+**Búsqueda automática real, prueba independiente:** TrimCart consultó la API oficial con 18 referencias de anuncios públicos. Un resultado devolvió tres candidatos; ninguno pudo acreditar equivalencia de variante/pack/estado y coste final. El segundo intento recibió un error, y las otras 16 líneas no se consultaron por la pausa prevista. En una cesta autenticada de 10 líneas se encontraron tres candidatos adicionales: los mínimos anunciados resultaron ser DHT11, no el DHT22 original, y la revisión por agente descartó las placas DHT22 de variante distinta. Por tanto, sigue sin demostrarse el ahorro automático extremo a extremo. [Informe reproducible de búsqueda y límites](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
+
+Las ilustraciones del ensayo anterior (14/12) muestran dos unidades anunciadas como BME280; la diferencia total cotizada era 6,30 € (6,05 € de importación y 0,25 € de mercancía). No acreditan la identidad física de los módulos ni una detección automática del ahorro. [Tabla histórica T2/T3](docs/discovery.md#81-resultados-medidos-eur).
+
+![Cotizaciones manuales históricas T3 y T2 del 14/12: 6,30 € de diferencia total, 6,05 € en la importación estimada; Nivel fiscal C](docs/trimcart-customs.png)
 
 ## Solo navegador
 
@@ -86,6 +112,8 @@ npm run dev:api
 3. Marca **Usar API local o puente MCP**. El panel recuerda la elección y **envía la cesta abierta al recalcular**, incluso si estás en Producto individual. También envía filtros, ofertas manuales y búsquedas al servidor elegido. Los proveedores habilitados pueden recibir consultas de productos.
 4. Comprueba **Conectado** y revisa **Origen de ofertas** y la cobertura. La conexión solo acredita que responde el servidor. Desmarca la casilla para volver a **Solo navegador**.
 
+Si el entorno bloquea el canal local de `tsx watch` con `listen EPERM`, puedes arrancar la misma API sin recarga automática: `node --import tsx apps/api/src/server.ts` desde la raíz. Detén el proceso con Ctrl+C.
+
 Si el puerto está ocupado, usa por ejemplo `PORT=8788 npm run dev:api` en Bash y cambia la dirección del panel a `http://127.0.0.1:8788`. En PowerShell ejecuta `$env:PORT = "8788"` antes de iniciar la API.
 
 La API y el puente MCP escuchan en el propio equipo. Ejecuta el servidor en el equipo donde usas Chrome. El panel solo admite direcciones HTTP en `127.0.0.1` o `localhost`.
@@ -127,6 +155,15 @@ El proceso MCP puede servir también la API. **Detén la API independiente** con
 
 El puente escucha en `127.0.0.1:8787`. Para elegir otro puerto añade `"env": {"ALICART_PORT": "8788"}` como propiedad de `trimcart` junto a `args` y ajusta la dirección del panel. El resultado se guarda en memoria hasta cinco minutos, hasta que otra cesta lo sustituya o hasta que termine el proceso. Los datos que ya haya recibido el asistente se rigen por la configuración de tu cliente.
 
+## Flujo agente + extensión
+
+1. **Captura:** selecciona las líneas de AliExpress con Chrome y pulsa TrimCart. Comprueba identidad, variante y cantidades. Activa el puente MCP o una API con credenciales propias solamente si deseas compartir la captura con el servidor local.
+2. **Descubrimiento:** el motor consulta los catálogos configurados. El asistente puede usar `analyze_cart` con las líneas comerciales verificadas para consultar candidatos y cobertura, o `get_optimized_cart` para el último resultado del panel. Si un catálogo no sirve, el agente puede ayudarte a buscar anuncios públicamente visibles; estos últimos son candidatos descubiertos por el agente, no por el catálogo de TrimCart.
+3. **Verificación:** con acceso explícitamente autorizado a un navegador, el agente o tú podéis comprobar que las referencias y variantes, pack, estado, cantidad, disponibilidad, precio y portes coinciden. En la extensión usa **Revisar oferta del catálogo** o **Añadir oferta manual**, o suministra los datos comprobados al MCP. Un candidato sin evidencia sigue siendo incierto. El MCP no tiene navegador propio.
+4. **Cotización:** las herramientas `assist_aliexpress`, `open_aliexpress_review` y `get_aliexpress_review` apoyan una revisión de totales observados en el checkout, sin comprar. Compara los mismos productos/cantidades y contexto de entrega antes de decidir. No se imputan códigos HS ni se garantiza ahorro fiscal. **Nivel fiscal C.**
+
+El puente comparte el último resultado durante cinco minutos, no una captura completa de fichas ni una verificación automática de su identidad. Todavía no hay un traspaso extremo a extremo de la evidencia de navegador al MCP/panel sin intervención. [Ensayo real y próximos pasos](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
+
 ## MCP independiente
 
 Usa la configuración anterior eliminando `"--extension"` de `args` y la coma que lo precede. Así puedes trabajar sin Chrome y sin servidor HTTP para la extensión. El MCP carga el mismo archivo de proveedores opcionales. Para omitir ese archivo añade `"env": {"TRIMCART_SKIP_LOCAL_ENV": "1"}`. Las variables de entorno que proporciones directamente siguen disponibles.
@@ -141,6 +178,7 @@ Usa la configuración anterior eliminando `"--extension"` de `args` y la coma qu
 | Síntoma | Qué revisar |
 | --- | --- |
 | Chrome no encuentra el manifiesto | Selecciona la carpeta que contiene `manifest.json`. Descomprime primero el ZIP. |
+| Se abre una página en blanco al hacer doble clic en `sidepanel.html` | El panel no se inicia como un HTML local. Carga la extensión en Chrome y pulsa su icono en una pestaña web. |
 | Falta permiso, la cesta está vacía o la página cambió | Pulsa el icono sobre el carrito cargado y comprueba la selección. Si falla la lectura, usa Producto individual y ofertas manuales. |
 | Aparece **Sin servidor** | La conexión está habilitada pero falló. Comprueba el proceso, el puerto y `/health`. Ante un fallo de conexión el panel calcula localmente y reintenta en la próxima búsqueda. |
 | MCP devuelve `cart: null` | Comprueba `bridge` en `get_optimized_cart`. `disabled` indica que falta `--extension`, `unavailable` indica un problema de puerto. Con `connected`, comprueba que el puerto coincida y vuelve a optimizar desde Chrome. |
@@ -164,4 +202,4 @@ npm run test:e2e
 npm run package
 ```
 
-Para trabajar en el panel, `npm run dev:ext` recompila al guardar. Recarga la extensión en Chrome para aplicar los cambios. Las pruebas E2E usan Chromium y datos SINTÉTICOS.
+Las pruebas E2E usan Chromium y datos SINTÉTICOS; no necesitan una sesión de AliExpress.

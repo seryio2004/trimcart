@@ -143,9 +143,26 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     const productMatch = url.match(/\/item\/(\d+)(?:\.html)?/i);
     const productId = productMatch?.[1] ?? `desconocido-${index + 1}`;
 
-    const storeHref = el.closest(s.shopGroup)?.querySelector(s.storeLink)?.getAttribute('href') ?? '';
-    const sellerMatch = storeHref.match(/\/store\/(\d+)/i);
-    const sellerId = sellerMatch?.[1];
+    // Una agrupación logística (p. ej. Choice) puede contener tiendas distintas.
+    // Prioriza la tienda inequívoca de la propia fila. Solo usa una tienda de
+    // cabecera si todas las referencias del grupo son coherentes y la cabecera
+    // no pertenece a una fila hermana. Nunca atribuyas el primer enlace del grupo.
+    const sellerIds = (links: Element[]) => [...new Set(links.flatMap(link => {
+      try {
+        const u = new URL(link.getAttribute('href') ?? '', location.href);
+        const id = /^\/store\/(\d+)\/?$/.exec(u.pathname)?.[1];
+        return u.protocol === 'https:' && !u.port && !u.username && !u.password &&
+          /(^|\.)aliexpress\.com$/.test(u.hostname) && id ? [id] : [];
+      } catch { return []; }
+    }))];
+    const rowStores = sellerIds(Array.from(el.querySelectorAll(s.storeLink)));
+    const group = el.closest(s.shopGroup);
+    const groupLinks = group ? Array.from(group.querySelectorAll(s.storeLink)) : [];
+    const groupStores = sellerIds(groupLinks);
+    const headerStores = sellerIds(groupLinks.filter(link => !link.closest(s.line)));
+    const sellerId = rowStores.length === 1 ? rowStores[0] :
+      rowStores.length === 0 && groupStores.length === 1 && headerStores.length === 1 ?
+        headerStores[0] : undefined;
 
     const skuText = text(el.querySelector(s.sku)).slice(0, 100);
     const variant: Record<string, string> = skuText ? { sku: skuText } : {};

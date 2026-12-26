@@ -74,7 +74,7 @@ export function CartTotal({ snapshot, value, change }: {
     }}>
       <small>Copia el importe final de los productos seleccionados, con cupones, IVA, envío y recargos incluidos. Si falta algún coste, déjalo pendiente.</small>
       <label>Total final en AliExpress (€)<input name="total" inputMode="decimal" required placeholder="0,00" /></label>
-      <small>Referencia manual durante 15 minutos. Solo se usa en la cesta original. Para otras combinaciones comprueba de nuevo los descuentos y portes.</small>
+      <small>Cotización manual de esta cesta, válida 15 minutos en el panel. Si cambias de anuncio o vendedor, comprueba los gastos de importación, descuentos y portes de la nueva combinación.</small>
       {error && <p className="warn" role="alert">{error}</p>}
       <button className="primary">Confirmar total y recalcular</button>
       {value && <button type="button" className="link" onClick={() => { setError(''); change(); }}>Quitar total de las {time(value.observedAt)}</button>}

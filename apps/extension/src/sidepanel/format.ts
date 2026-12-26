@@ -10,13 +10,16 @@ export const STORE_NAMES: Record<string, string> = { pccomponentes: 'PcComponent
   reference: 'Precio de partida', other: 'Otra tienda' };
 export const storeName = (id: MarketplaceId) => STORE_NAMES[id] ?? id;
 
+// Compartido por los dos modos del panel y por la lista que se copia.
+export const FISCAL_NOTICE = 'Nivel fiscal C · Sin cálculo automático de aranceles';
+
 export const KIND_LABELS: Record<PurchasePlan['kind'], string> = {
   original: 'Carrito actual',
   'aliexpress-optimized': 'Solo AliExpress',
   'single-external': 'Una sola tienda',
   mixed: 'Combinación multitienda',
   'fewest-changes': 'Menos cambios',
-  'fewest-groups': 'Menos envíos',
+  'fewest-groups': 'Menos grupos con evidencia',
 };
 
 export const STATUS_LABELS: Record<PurchasePlan['status'], string> = {

@@ -1,21 +1,21 @@
 # Descubrimiento fiscal y de plataforma — AliExpress (Fase 0 / Gate G0)
 
-- **Fecha de referencia:** 2026-11-25
+- **Diseño inicial:** 2026-11-25 · **Última revisión de evidencia:** 2026-12-26
 - **Mercado objetivo MVP:** España peninsular (`ES-peninsula`), moneda `EUR`
-- **Estado del Gate G0:** **BLOQUEADO (`PENDIENTE DE VERIFICAR` con sesión real de AliExpress)**
-- **Nivel de evidencia provisional:** **Nivel C** (comparador asistido; modo fiscal y automatización de carrito bloqueados)
+- **Estado del Gate G0:** no superado. Hay dos ensayos manuales, no una vía validada para cotizar automáticamente cestas nuevas.
+- **Producto: Nivel fiscal C** (comparador asistido; modo fiscal y automatización de carrito bloqueados)
 - **Responsable de este documento:** `gemini` (W1-disc) · Especificación vinculante: [`docs/ESPECIFICACION.md`](ESPECIFICACION.md) (§2, §3, §8, §9)
 
-> **Regla de integridad epistémica:** En esta iteración **no se ha accedido a ninguna sesión autenticada de AliExpress**. Ningún endpoint interno, selector DOM, nombre de campo, código HS, regla de agrupación ni respuesta real ha sido verificado. Todo elemento dependiente de observación real figura explícitamente como **`PENDIENTE DE VERIFICAR`**. Toda plantilla o dato de ejemplo figura etiquetado como **`SINTÉTICO`**.
+> **Cómo leer este documento.** Las secciones 1–7 conservan el protocolo y el inventario inicial del 25/11, cuando aún no había sesión autenticada ni consultas a la API. No son un inventario actual del producto. §8 registra el checkout del 14/12; el [segundo ensayo, 26/12](ENSAYO-REAL-ALIEXPRESS-2026-12-26.md), separa importación, subtotal y portes. El [informe de catálogo](CATEGORIAS-E-IDENTIDAD.md) documenta las respuestas de afiliación. Ninguno identifica códigos internos ni autoriza a predecir la cotización por tienda.
 
 ---
 
-## 1. Qué está verificado frente a qué está pendiente sin sesión real
+## 1. Inventario inicial (25/11, antes de los ensayos reales)
 
 | Ámbito | Estado | Evidencia / Limitación |
 |---|---|---|
 | Arancel temporal UE de 3 EUR por categoría de artículo en envíos elegibles ≤ 150 EUR (valor intrínseco), del 01/07/2026 al 01/07/2028 | **Verificado (normativa)** | Reglamento (UE) 2026/382 (art. 2), Consejo de la UE y Comisión Europea [S1–S3], citados en `docs/ESPECIFICACION.md` §2 (consultados el 25/11/2026). |
-| Tasa de tramitación española de 2 EUR por categoría de artículos desde el 01/11/2026 | **Verificado (normativa)** | Agencia Tributaria (AEAT) [S4], citado en `docs/ESPECIFICACION.md` §2 (consultado el 25/11/2026). |
+| Tasa de tramitación de 2 EUR aplicable en España por categoría de artículos desde el 01/11/2026 | **Verificado (normativa)** | Agencia Tributaria (AEAT) [S4], citado en `docs/ESPECIFICACION.md` §2 (consultado el 25/11/2026). |
 | No equiparar categoría comercial, PID, tienda o envío consolidado a partida aduanera ni codificar 5 EUR como recargo universal | **Verificado (regla de diseño)** | La normativa depende de clasificación aduanera, vigencia y régimen; además la plataforma puede absorber o compensar costes (`docs/ESPECIFICACION.md` §2). |
 | Restricción contractual sobre recopilación sistemática en AliExpress | **Verificado (términos)** | Los términos de uso de AliExpress restringen la recopilación sistemática de contenido sin permiso escrito [S10]. |
 | Selectores DOM del carrito y de la pantalla de revisión del pedido de AliExpress | **`PENDIENTE DE VERIFICAR`** | Requiere inspección manual en sesión legítima con el operador presente. |
@@ -37,7 +37,7 @@ Este procedimiento debe ejecutarlo un operador humano con una **sesión de prueb
 2. **No sortear** CAPTCHA, retos anti-bot, firmas de petición, límites de frecuencia ni restricciones de acceso. Si aparece un CAPTCHA o verificación adicional, detener el ensayo y anotarlo como bloqueo.
 3. **No reproducir endpoints privados** mediante scripts externos (`curl`, `fetch` fuera de sesión o automatismos). Inspeccionar únicamente la UI visible y las respuestas ya recibidas por el navegador en DevTools durante navegación manual normal.
 4. **Revisar términos vigentes** de AliExpress para España/UE antes de diseñar cualquier lectura o interacción automatizada [S10].
-5. **Cero secretos en capturas o fixtures:** toda captura de pantalla o fragmento JSON debe pasar la lista de saneamiento (§2.3) antes de guardarse en el repositorio.
+5. **Cero acceso a secretos o datos personales:** transcribir solo los campos comerciales necesarios. No leer ni capturar cookies, credenciales, direcciones ni pagos para ocultarlos después. Si no pueden excluirse de una observación, descartar esa vía.
 
 ### 2.2. Preparación del entorno y selección de familias piloto
 
@@ -72,10 +72,10 @@ Este procedimiento debe ejecutarlo un operador humano con una **sesión de prueb
 - [ ] **Inspección de red en DevTools (pestaña Network → Fetch/XHR, solo respuestas ya recibidas):**
   - Anotar únicamente nombres de campos relevantes observados en respuestas relacionadas con el carrito o la vista de revisión del pedido (p. ej., si aparecen campos de precio, desglose fiscal, envío, almacén, declaración, agrupación o categoría).
   - **No guardar archivos `.har` en bruto** en el repositorio. Extraer solo el subconjunto mínimo necesario de estructura/esquema y anonimizarlo conforme a la checklist de saneamiento.
-- [ ] **Capturas de pantalla sanitizadas:** recortar o difuminar barra de usuario, dirección de envío, tarjetas/método de pago, nombre real y cualquier identificador de cuenta antes de guardar.
+- [ ] **Evidencia visual opcional:** solo si puede limitarse desde el origen al recuadro de importes sin datos personales. En caso contrario, conservar únicamente la transcripción del resumen.
 
 #### Qué NUNCA capturar ni conservar (checklist obligatoria de saneamiento)
-Antes de guardar cualquier fixture, nota o captura en el repositorio, verificar que se ha eliminado el 100 % de lo siguiente:
+No inspeccionar ni recopilar estos datos. Revisar que ningún fixture, nota o recorte de importes los contenga:
 - [ ] Cabeceras `Cookie`, `Set-Cookie`, `Authorization`, `X-CSRF-Token`, `x-xsrf-token` y cualquier token de sesión o firma de petición.
 - [ ] Cookies del navegador, `localStorage`/`sessionStorage` de AliExpress e identificadores de sesión o huella de dispositivo.
 - [ ] Dirección postal completa, código postal específico, nombre y apellidos, correo electrónico, teléfono y NIF/DNI.
@@ -85,8 +85,8 @@ Antes de guardar cualquier fixture, nota o captura en el repositorio, verificar 
 
 ### 2.4. Secuencia operativa paso a paso
 
-1. **Línea base del carrito:** vaciar o desmarcar artículos ajenos al ensayo. Añadir el conjunto del ensayo `Exx` y marcar exactamente las líneas indicadas. Capturar estado del carrito según §2.3.
-2. **Revisión del pedido (sin compra):** pulsar «Pagar» / «Ir a revisión del pedido» únicamente para llegar a la pantalla de resumen previo al pago. **Detenerse aquí.** Registrar todos los importes y etiquetas visibles.
+1. **Línea base del carrito:** no vaciar ni eliminar artículos preexistentes. Conservar su selección y cantidades iniciales, aislar solo las líneas temporales y restaurar el estado inicial al terminar. Añadir el conjunto del ensayo `Exx` y marcar exactamente las líneas indicadas. Capturar estado del carrito según §2.3.
+2. **Revisión del pedido (sin compra):** usar únicamente la opción de revisión previa que no cree un pedido ni inicie un pago. Si no puede distinguirse de «Pedir» o «Pagar», detener el ensayo. En la pantalla de resumen, **no avanzar**. Registrar todos los importes y etiquetas visibles.
 3. **Inspección de red pasiva:** con la pestaña Network abierta antes de entrar en revisión del pedido, revisar únicamente las respuestas JSON ya descargadas buscando evidencia de:
    - Desglose de `IVA`, `arancel`, `tasa de tramitación`, `importación` o `recargo`.
    - Campos de `código aduanero / HS / CN`, `identificador de grupo`, `consignment / paquete / declaración`, `almacén / país de envío`.
@@ -229,7 +229,7 @@ Antes de guardar cualquier fixture, nota o captura en el repositorio, verificar 
 | **Nivel B** | Desglose o total de checkout reproducible para combinaciones (`Quote.status === 'checkout-observed'`), sin identificador explícito de grupo/código aduanero (`GroupEvidence.evidence` = `observed` / `inferred` / `unknown`), mediante vía autorizada o asistida. | Optimización por **coste total observado** como caja negra; UI muestra «grupos desconocidos» (o inferencia claramente etiquetada). | A2 de lectura/observación en checkout, optimización por total observado (M3 parcial por coste), comparativa multitienda. | Afirmar grupos aduaneros verificados, construir agrupaciones transitivas no corroboradas, activar plan `fewest-groups` como verificado. |
 | **Nivel C** | Solo ofertas y precios visibles (o ninguna sesión real verificada); no existe cotización conjunta fiable ni vía autorizada para obtenerla. | **Comparador asistido** (AliExpress + Amazon.es + otros comercios por URL/asistido); **sin promesas de ahorro arancelario**. | Core puro con fixtures sintéticos, Side Panel con estados asistidos, proveedor manual por URL, listas de compra por tienda. | Declarar completado M3 fiscal, mostrar ahorros arancelarios «verificados», fabricar equivalencias de grupos o selectores no probados, automatizar carrito (A6). |
 
-### 5.2. Nivel provisional actual: **Nivel C** (justificación)
+### 5.2. Decisión inicial: **Nivel C** (25/11)
 
 A fecha **2026-11-25**, se asigna formalmente el **Nivel provisional C**:
 
@@ -286,17 +286,17 @@ Ejecutado en una sesión autenticada del operador en **España peninsular (EUR)*
 
 | Ensayo | Composición | Subtotal | Envío | Gastos de importación estimados | Total |
 |---|---|---:|---:|---:|---:|
-| **T1** | 1 × BME280 (`1005008728942141`, vendedor `1102297373`) | 1,19 € | 1,99 € | **6,04 €** *(1 tasa)* | 9,22 € |
-| **T2** | 2 × BME280 en el **mismo anuncio** (`1005008728942141`) | 2,38 € | 1,99 € | **6,04 €** *(1 sola tasa)* | 10,41 € |
-| **T3** | 1 × BME280 (vendedor `1102297373`) + 1 × BME280 (vendedor `1103882519`, `1005007306812689`) | 2,63 € | 1,99 € *(envío combinado)* | **12,09 €** *(2 tasas × 6,05 €)* | 16,71 € |
-| **T4** | 4 artículos propios de vendedores distintos | 95,22 € | 10,60 € | **24,19 €** *(4 × 6,05 €)* | 130,01 € |
-| **T5** | 3 artículos propios: **2 chips distintos del mismo vendedor (`AGUHAJSU Chinese chip Store`)** + 1 artículo Choice | 13,12 € | 7,22 € | **12,11 €** *(2 × 6,05 € para 3 artículos)* | 32,45 € |
-| **T6** | Control completo: 7 artículos propios (T4 + T5) | 108,34 € | 15,83 € | **36,30 €** *(6 × 6,05 €)* | 160,47 € |
-| **T7** | Control completo + ambos BME280 (9 artículos) | 110,97 € | 15,83 € | **48,39 €** *(8 × 6,05 €; +12,09 € exactos)* | 175,19 € |
+| **T1** | 1 × BME280 (`1005008728942141`, vendedor `1102297373`) | 1,19 € | 1,99 € | **6,04 €** | 9,22 € |
+| **T2** | 2 × BME280 en el **mismo anuncio** (`1005008728942141`) | 2,38 € | 1,99 € | **6,04 €** | 10,41 € |
+| **T3** | 1 × BME280 (vendedor `1102297373`) + 1 × BME280 (vendedor `1103882519`, `1005007306812689`) | 2,63 € | 1,99 € *(envío combinado)* | **12,09 €** | 16,71 € |
+| **T4** | 4 artículos propios de vendedores distintos | 95,22 € | 10,60 € | **24,19 €** | 130,01 € |
+| **T5** | 3 artículos propios: **2 chips distintos del mismo vendedor (`AGUHAJSU Chinese chip Store`)** + 1 artículo Choice | 13,12 € | 7,22 € | **12,11 €** | 32,45 € |
+| **T6** | Control completo: 7 artículos propios (T4 + T5) | 108,34 € | 15,83 € | **36,30 €** | 160,47 € |
+| **T7** | Control completo + ambos BME280 (9 artículos) | 110,97 € | 15,83 € | **48,39 €** | 175,19 € |
 
-### 8.2 Conclusiones demostradas y límites vigentes
+### 8.2 Qué dicen esos importes
 
-1. **Importe unitario observado en España (dic. 2026):** **6,04–6,05 €** por categoría/envío gravado (correspondiente a 3 € de arancel UE + 2 € de tramitación AEAT + 21 % IVA).
-2. **Duplicación entre vendedores:** el **mismo producto** comprado en dos anuncios/vendedores distintos (T3) duplica el recargo (`12,09 €` vs `6,04 €` en T2) incluso con envío combinado (`1,99 €`). Consolidar en un mismo anuncio ahorró **`6,05 €`** en tasas (`16,71 € → 10,41 €`, −38 %).
-3. **Agrupación real dentro del mismo vendedor:** dos productos distintos de la misma familia electrónica en el **mismo vendedor** (T5) compartieron una sola tasa (`12,11 €` para 3 productos).
-4. **Límites vigentes (nivel fiscal C mantenido):** antes de iniciar sesión, `es.aliexpress.com` no expone el importe de importación ni los códigos HS (`tariffCode` / `groupId` siguen sin exponerse en DOM). El cálculo fiscal automático del motor sigue en **nivel C** hasta completar la matriz completa E01–E10 y la validación de almacén UE.
+- **T2 frente a T3:** al reunir las dos unidades en el mismo anuncio, la cotización de importación pasó de 12,09 € a 6,04 € (6,05 € menos). El total bajó 6,30 €: los otros 0,25 € eran mercancía. Los portes se mantuvieron en 1,99 €. No hubo compra. Los modelos de la tabla son los anunciados, no identificaciones físicas verificadas; ambos anuncios ofrecían variantes.
+- **T4–T7:** se transcribió un importe agregado por cesta. Por ejemplo, T5 mostró 12,11 € para tres artículos. No muestra qué artículos se declararon juntos ni revela un número de cargos, exenciones o códigos HS.
+- **Cotización frente a clasificación:** que algunos importes se aproximen a múltiplos de 6,05 € no demuestra su desglose jurídico. El vendedor, el anuncio, el origen y el envío real no quedaron aislados. No deducir una tarifa universal, ni códigos HS/NC/TARIC internos, del precio o de la categoría de catálogo.
+- **Seguimiento del 26/12:** BB y AB tenían el mismo subtotal (34,58 €) y envío gratis; se observaron totales de 40,63 € y 46,68 €. Los 6,05 € de diferencia eran íntegramente de importación estimada en checkout. [Siete lecturas y estado del control A/C](ENSAYO-REAL-ALIEXPRESS-2026-12-26.md). **Nivel fiscal C:** estos ensayos manuales no habilitan cálculo aduanero automático, ni garantizan el ahorro de otra cesta.
