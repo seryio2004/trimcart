@@ -37,6 +37,14 @@ function textContrast() {
 
 const browser = await chromium.launch();
 try {
+  for (const prefix of ['', 'es/']) for (const slug of ['privacy', 'support']) {
+    const guide = await browser.newPage({ viewport: {width:360,height:740} });
+    await guide.goto(new URL('../' + prefix + slug + '/index.html', import.meta.url).href);
+    assert.equal(await guide.locator('html').getAttribute('lang'), prefix ? 'es' : 'en');
+    assert.equal(await guide.evaluate(() => document.documentElement.scrollWidth), 360);
+    if (slug === 'support') assert.equal(new URL(await guide.locator('[download]').evaluate(a => a.href)).pathname, local('trimcart.zip'));
+    await guide.close();
+  }
   const pages = [
     { path: '', switchTo: '/es/', measured: ['MEASURED 26 DEC 2026', 'MEASURED 26 DEC 2026', 'MEASURED 14 DEC 2026'], illustrative: 'ILLUSTRATIVE · LEVEL C',
       synthetic: /SYNTHETIC/, totals: ['€46.68', '€40.63', '€160.47', '€0'] },
@@ -70,6 +78,12 @@ try {
     });
     const checkWidth = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await checkWidth();
+    const radio = page.locator('.split-ticket input');
+    for (const [i, expected] of ['28.50','27.50','30.75'].entries()) {
+      await radio.nth(i).check();
+      assert((await page.locator('#split-result').innerText()).includes(lang.path ? expected.replace('.', ',') : expected));
+    }
+    await page.evaluate(() => window.scrollTo(0,0));
     assert.equal(requests, 0);
     assert.equal(await page.locator('video').getAttribute('src'), null);
     assert(await page.locator('[data-replay="optimize"]').isHidden());

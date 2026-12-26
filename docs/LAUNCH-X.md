@@ -57,7 +57,7 @@ Got an AI agent? TrimCart has a local MCP server.
 
 With your permission, the agent looks at product pages. TrimCart checks that the variant, pack and stock it reports match your cart.
 
-You have the last word.
+Compare complete quotes from AliExpress and another store before deciding.
 ```
 
 ### 6 · Honest limits
@@ -78,7 +78,7 @@ Free and MIT licensed.
 Site: https://trimcart.continuousdisintegration.com
 Code: https://github.com/seryio2004/trimcart
 
-If it reaches 100 ★, I'll consider the Chrome Web Store and hosting the API, so nobody needs their own keys.
+If it reaches 100 ★, I'll explore hosting the optional API.
 
 Which store should I add next?
 ```
@@ -128,7 +128,7 @@ TrimCart no da por bueno un parecido barato: variante, pack y estado deben coinc
 
 Con tu permiso, el agente mira las fichas. TrimCart comprueba que la variante, el pack y el stock que aporta cuadran con tu cesta.
 
-Tú tienes la última palabra.
+Compara cotizaciones completas de AliExpress y otra tienda antes de decidir.
 ```
 
 ### 6 · Límites
@@ -149,7 +149,7 @@ Gratis y con licencia MIT.
 Web: https://trimcart.continuousdisintegration.com/es/
 Código: https://github.com/seryio2004/trimcart
 
-Si llega a 100 ★, me plantearé la Chrome Web Store y alojar la API para que nadie necesite sus claves.
+Si llega a 100 ★, estudiaré alojar la API opcional.
 
 ¿Qué tienda añado?
 ```

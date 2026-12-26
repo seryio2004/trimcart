@@ -10,7 +10,7 @@
 
 **Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. El puente ya conserva la procedencia de los candidatos por línea y permite contrastar los datos aportados por un agente; falta automatizar y validar el ciclo completo de la cotización.
 
-El panel sigue el idioma de Chrome: español si Chrome está en español e inglés en los demás casos.
+El panel sigue el idioma de Chrome: español si Chrome está en español o catalán e inglés en los demás casos.
 
 **Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
 
@@ -24,13 +24,17 @@ El panel sigue el idioma de Chrome: español si Chrome está en español e ingl�
 
 > **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas compatibles en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática desde la extensión en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.
 >
-> **★ Meta — 100 estrellas en GitHub:** si el repositorio llega a **100 ★**, me plantearé subir TrimCart a la Chrome Web Store y alojar la API en mi servidor para que nadie tenga que solicitar su propia API de AliExpress.
+> **★ Meta de 100 estrellas** · Estudiaré alojar la API opcional cuando lleguemos a esa cifra.
+
+![Panel de TrimCart · SINTÉTICO](docs/store/es/preview.gif)
+
+[Capturas](docs/store/es/) · [Cambios](CHANGELOG.md) · [Soporte](https://github.com/seryio2004/trimcart/issues)
 
 ## Instalar la extensión
 
 Necesitas **Chrome de escritorio 116 o superior**. Elige **una** vía:
 
-- **Ya tienes el ZIP de la extensión:** extrae `comparador-precios-extension.zip` en una carpeta permanente. No necesitas Node, un servidor ni claves. Usa la carpeta extraída en el paso de Chrome.
+- **Ya tienes el ZIP de la extensión:** extrae `trimcart.zip` o `comparador-precios-extension.zip` en una carpeta permanente. No necesitas Node, un servidor ni claves. Usa la carpeta extraída en el paso de Chrome.
 - **Partes del código (también en Windows/PowerShell):** instala Git, Node.js **22 o superior** y npm. Desde una terminal ejecuta:
 
 ```bash
@@ -216,3 +220,5 @@ npm run package
 ```
 
 Las pruebas E2E usan Chromium y datos SINTÉTICOS; no necesitan una sesión de AliExpress.
+
+Contacto privado y privacidad · Continuous Disintegration · [srm.labs@proton.me](mailto:srm.labs@proton.me)

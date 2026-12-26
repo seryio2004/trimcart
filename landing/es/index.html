@@ -72,9 +72,10 @@
       <div class="wrap spread">
         <div class="intro">
           <h1 id="headline">Tu carrito,<br><em>por menos.</em></h1>
-          <p>TrimCart compara tu cesta de <strong>AliExpress España</strong> con ofertas de otras tiendas. Mismos productos, envío incluido y el ahorro a la vista.</p>
+          <p>TrimCart compara tu cesta de <strong>AliExpress España</strong> con ofertas de otras tiendas. Revisa variantes, compara portes conocidos y descubre qué falta por confirmar.</p>
           <div class="actions">
-            <a class="install" href="https://github.com/seryio2004/trimcart/blob/main/README.es.md#instalar-la-extensión"><img src="../assets/chrome.svg" width="23" height="23" alt=""> Instalar en Chrome</a>
+            <a class="install" download href="../trimcart.zip"><img src="../assets/chrome.svg" width="23" height="23" alt=""> Descargar beta ZIP</a>
+            <a class="text-link" href="support/">Cómo instalar</a>
             <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Ver tráiler</button>
           </div>
           <small><svg><use href="#shield"/></svg> Gratis · Código abierto · Sin cookies</small>
@@ -230,6 +231,24 @@
       </div>
     </section>
 
+    <section class="basket-lab wrap" aria-labelledby="split-title">
+      <div>
+        <h2 id="split-title">¿Sale a cuenta <em>con el envío?</em></h2>
+        <p>Prueba a mover un artículo a otra tienda. La cesta original cuesta 30,00 €. El pedido restante de AliExpress cuesta 18,00 €. Elige una cotización para la misma variante.</p>
+      </div>
+      <div class="split-ticket">
+        <strong>SINTÉTICO · Dos pedidos</strong>
+        <fieldset><legend>Segunda tienda</legend>
+          <label><input type="radio" name="shop" value="0" checked> PcComponentes</label>
+          <label><input type="radio" name="shop" value="1"> Amazon.es</label>
+          <label><input type="radio" name="shop" value="2"> eBay.es</label>
+        </fieldset>
+        <div aria-live="polite"><p id="split-math"></p><b id="split-result"></b></div>
+        <small>Ejemplo ilustrativo. Con MCP, vuelve a comprobar el total original. Si cambia, TrimCart no informa de una diferencia.</small>
+      </div>
+      <div class="modes"><article><h3>Solo navegador</h3><p>Lee tu cesta de AliExpress España y compara ofertas que añadas. Sin claves.</p></article><article><h3>API local</h3><p>Busca en los catálogos de AliExpress y eBay con tus propias credenciales.</p></article><article><h3>Agente + MCP</h3><p>Contrasta una ficha y compara cotizaciones completas que aportéis tú o tu agente.</p></article></div>
+    </section>
+    <script defer src="../split.js"></script>
     <section class="agent" id="mcp">
       <div class="wrap spread">
         <div class="copy">
@@ -259,7 +278,7 @@
       <div class="wrap spread">
         <div class="copy">
           <h2>Tú decides<br><em>qué compras.</em></h2>
-          <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/privacy.md">Leer la política de privacidad <svg><use href="#external"/></svg></a>
+          <a class="text-link" href="privacy/">Leer la política de privacidad <svg><use href="#external"/></svg></a>
         </div>
         <div class="questions">
           <details open><summary>¿Qué puede leer la extensión?</summary>
@@ -267,7 +286,7 @@
             <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/apps/extension/public/manifest.json">Comprobar permisos de Chrome <svg><use href="#external"/></svg></a>
           </details>
           <details><summary>¿Qué tiendas puedo comparar?</summary>
-            <p>Empieza con tu carrito de AliExpress España y añade ofertas de Amazon.es, eBay.es, PcComponentes u otras tiendas en modo Solo navegador (sin servidor ni claves). Hoy la búsqueda automática en los catálogos de AliExpress y eBay sí requiere tus propias claves de API y la API local; si el repositorio llega a <strong>100 estrellas en GitHub</strong>, me plantearé subirla a Chrome Web Store y alojar la API en mi servidor para que no haga falta solicitar la API de AliExpress.</p>
+            <p>Empieza con tu carrito de AliExpress España y añade ofertas de Amazon.es, eBay.es, PcComponentes u otras tiendas en modo Solo navegador (sin servidor ni claves). Hoy la búsqueda automática en los catálogos de AliExpress y eBay sí requiere tus propias claves de API y la API local.</p>
           </details>
           <details><summary>¿Cómo calcula el ahorro?</summary>
             <p>El motor compara las combinaciones evaluadas con el coste de tu cesta, incluidos los envíos conocidos. Comprueba modelo, variante y cantidad. Los recibos marcados como medidos muestran casos concretos. Los ejemplos sintéticos usan datos simulados. Confirma los importes en cada tienda antes de pagar.</p>
@@ -287,11 +306,11 @@
         <div>
           <h2 id="outro">Recorta tu cesta,<br><em>no tu privacidad.</em></h2>
           <div class="actions">
-            <a class="install" href="https://github.com/seryio2004/trimcart/blob/main/README.es.md#instalar-la-extensión"><img src="../assets/chrome.svg" width="23" height="23" alt="">Instalar en Chrome</a>
+            <a class="install" download href="../trimcart.zip"><img src="../assets/chrome.svg" width="23" height="23" alt="">Descargar beta ZIP</a>
             <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Ver tráiler</button>
             <a class="repo" href="https://github.com/seryio2004/trimcart"><img src="../assets/github.svg" width="20" height="20" alt="">GitHub <svg><use href="#external"/></svg></a>
           </div>
-          <p class="milestone"><strong>★ Meta: 100 estrellas en GitHub.</strong> En modo Solo navegador no necesitas claves, pero hoy la búsqueda automática en AliExpress (y eBay) sí requiere solicitar tus propias credenciales y levantar la API local. Si el repo llega a 100 ★, me plantearé subir TrimCart a la Chrome Web Store y alojar la API en mi servidor para que nadie tenga que solicitar la API de AliExpress.</p>
+          <p class="milestone">Con 100 estrellas en GitHub estudiaré alojar la API opcional.</p>
         </div>
         <img class="mascot" src="../assets/mascot-wave.png" width="350" height="350" alt="" loading="lazy">
       </div>
@@ -311,6 +330,7 @@
     <div class="wrap">
       <a class="brand" href="#inicio"><img src="../assets/trimcart-logo.svg" width="32" height="32" alt="">TrimCart</a>
       <a href="../" hreflang="en" lang="en">English</a>
+      <a href="support/">Instalación y ayuda</a>
       <a href="https://github.com/seryio2004/trimcart/blob/main/LICENSE">Licencia MIT</a>
       <a href="https://github.com/seryio2004/trimcart">GitHub <svg><use href="#external"/></svg></a>
       <a href="https://github.com/seryio2004/trimcart/blob/main/README.es.md#instalar-la-extensión">Instalar <svg><use href="#external"/></svg></a>

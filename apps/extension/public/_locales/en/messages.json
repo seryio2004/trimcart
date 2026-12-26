@@ -3,7 +3,7 @@
     "message": "TrimCart — Cart optimiser"
   },
   "extDescription": {
-    "message": "Reads your AliExpress Spain cart, compares alternatives across stores and suggests the cheapest combination."
+    "message": "Reads your AliExpress Spain cart, compares alternatives across stores and shows known costs for each option."
   },
   "actionTitle": {
     "message": "Optimise basket"

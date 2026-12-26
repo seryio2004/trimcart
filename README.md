@@ -12,7 +12,7 @@
 
 **The extension is all you need to get started.** The API and the MCP server are optional. The default mode is **Browser only**, including when you upgrade from a version that only stored the server address.
 
-> **Language:** the panel follows Chrome's language: Spanish if Chrome is in Spanish, English otherwise. TrimCart works with AliExpress Spain and prices in euros.
+> **Language:** the panel follows Chrome's language: Spanish for Spanish or Catalan Chrome, English otherwise. TrimCart works with AliExpress Spain and prices in euros.
 
 | What you want to do | What you need | What to turn on |
 | --- | --- | --- |
@@ -24,13 +24,17 @@
 
 > **Do I need API keys today?** In **Browser only** you need no keys and no server to read your AliExpress basket, capture supported product pages in one click or compare manual offers. **For now**, automatic search from the extension in the AliExpress (and eBay) catalogues **does require** applying for your own API keys and running the local API.
 >
-> **★ Goal — 100 GitHub stars:** if the repository reaches **100 ★**, I'll consider publishing TrimCart on the Chrome Web Store and hosting the API on my server, so nobody has to apply for their own AliExpress API access.
+> **★ 100-star goal** · At that point I’ll explore hosting the optional API.
+
+![TrimCart panel · SYNTHETIC](docs/store/en/preview.gif)
+
+[Screenshots](docs/store/en/) · [Changelog](CHANGELOG.md) · [Support](https://github.com/seryio2004/trimcart/issues)
 
 ## Install the extension
 
 You need **desktop Chrome 116 or later**. Choose **one** route:
 
-- **You already have the extension ZIP:** extract `comparador-precios-extension.zip` into a permanent folder. You don't need Node, a server or keys. Use the extracted folder in the Chrome step.
+- **You already have the extension ZIP:** extract `trimcart.zip` or `comparador-precios-extension.zip` into a permanent folder. You don't need Node, a server or keys. Use the extracted folder in the Chrome step.
 - **You're starting from the code (Windows/PowerShell too):** install Git, Node.js **22 or later** and npm. In a terminal, run:
 
 ```bash
@@ -203,7 +207,7 @@ The [`@cp/core`](packages/core/) engine calculates in cents and keeps unknown co
 
 The extension uses `activeTab`, `scripting`, `storage` and `sidePanel`. It reads the tab when you ask it to. It doesn't read cookies, passwords, addresses or payment details. It stores preferences locally. **Clear panel data** deletes the preferences and reloads the panel to discard the basket and forms. Results already sent to MCP expire separately.
 
-See the [privacy policy](docs/privacy.md), the [specification](docs/ESPECIFICACION.md) and the [project status](docs/ESTADO.md), all in Spanish.
+See the [privacy policy](docs/privacy.en.md), the [specification](docs/ESPECIFICACION.md) and the [project status](docs/ESTADO.md). The last two are in Spanish.
 
 ```bash
 npm run typecheck
@@ -220,3 +224,5 @@ The E2E tests use Chromium and SYNTHETIC data. They don't need an AliExpress ses
 ## License
 
 [MIT](LICENSE)
+
+Private support and privacy · Continuous Disintegration · [srm.labs@proton.me](mailto:srm.labs@proton.me)

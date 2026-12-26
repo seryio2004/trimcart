@@ -24,6 +24,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck && npm test && npm run test:e2e
+      - run: npm run package:landing
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trimcart-beta
+          path: landing/trimcart.zip
+          if-no-files-found: error
       - name: Comprobar las dos versiones de la web
         run: node landing/scripts/verificar.mjs
       - name: Comprobar el paquete de Cloudflare
@@ -47,6 +54,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trimcart-beta
+          path: landing
       - name: Publicar en Cloudflare Workers
         working-directory: landing
         env:
@@ -63,5 +74,6 @@ jobs:
         run: |
           # El certificado del dominio puede tardar unos minutos en el primer despliegue.
           get() { curl -fsS --retry 20 --retry-delay 15 --retry-all-errors "https://trimcart.continuousdisintegration.com$1"; }
+          get /trimcart.zip | cmp landing/trimcart.zip -
           get / | diff -q landing/index.html -
           get /es/ | diff -q landing/es/index.html -

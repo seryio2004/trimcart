@@ -291,3 +291,22 @@ footer .brand { margin-right: auto; font-size: 1.6rem }
 }
 [hidden] { display: none !important }
 button:disabled { cursor: default }
+
+.basket-lab { display:grid; grid-template-columns:1fr 1fr; gap:40px; padding-block:80px }
+.basket-lab p,.guide p { font: 1.12rem/1.6 "DM Sans",sans-serif; color:var(--body); margin:16px 0 }
+.split-ticket { background:white; padding:28px; border:1px solid var(--rule); border-radius:20px; box-shadow:0 6px var(--rule) }
+.split-ticket strong { color:var(--green); font-size:.9rem; letter-spacing:.06em }
+.split-ticket fieldset { margin:20px 0; border:0; padding:0; min-width:0 }
+.split-ticket label { display:inline-block; padding:10px 6px 6px 0; cursor:pointer }
+.split-ticket input { accent-color:var(--green) }
+.split-ticket b { display:block; font:800 clamp(24px,3vw,36px) Bricolage,sans-serif; margin-bottom:16px }
+.split-ticket small { font-size:.95rem; line-height:1.5 }
+.modes { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,1fr); gap:28px }
+.modes article { border-top:2px solid var(--green); padding-top:18px }
+.modes h3 { font:750 1.5rem Bricolage,sans-serif }
+.guide { max-width:760px; padding:54px 24px 96px; margin:auto }
+.guide a { color:var(--green); text-decoration:underline; font-weight:700 }
+.guide h1 { font:800 clamp(36px,6vw,64px)/1.1 Bricolage,sans-serif; margin:40px 0 20px; letter-spacing:-.04em }
+.guide h2 { font:750 1.7rem/1.2 Bricolage,sans-serif; margin-top:36px; letter-spacing:-.02em }
+@media(max-width:800px){.basket-lab,.modes{grid-template-columns:1fr;gap:20px}.split-ticket{padding:18px}.basket-lab{padding-block:48px}}
+.guide a[href^="mailto:"] { overflow-wrap:anywhere }

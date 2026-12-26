@@ -6,7 +6,6 @@
   "description": "__MSG_extDescription__",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
-  "optional_host_permissions": ["https://*.aliexpress.com/*", "https://www.amazon.es/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidepanel.html" },
   "icons": {

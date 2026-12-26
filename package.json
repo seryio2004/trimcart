@@ -2,7 +2,7 @@
   "name": "comparador-precios",
   "private": true,
   "version": "0.0.0",
-  "description": "AliCart Optimizer: extensión Chrome MV3 que compara el carrito de AliExpress con Amazon.es y otros comercios",
+  "description": "TrimCart: extensión Chrome MV3 que compara el carrito de AliExpress con Amazon.es y otros comercios",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "build": "npm run build --workspaces --if-present",
     "package": "npm run build -w apps/extension && node apps/extension/package.mjs",
+    "package:landing": "npm run package && node landing/scripts/package.mjs",
     "dev:api": "npm run dev -w apps/api",
     "dev:ext": "npm run dev -w apps/extension",
     "demo": "npm run dev -w apps/api",

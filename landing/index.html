@@ -72,9 +72,10 @@
       <div class="wrap spread">
         <div class="intro">
           <h1 id="headline">Your cart,<br><em>for less.</em></h1>
-          <p>TrimCart compares your <strong>AliExpress Spain</strong> basket with offers from other stores. Same products, shipping included, savings in plain sight.</p>
+          <p>TrimCart compares your <strong>AliExpress Spain</strong> basket with offers from other stores. Check variants, compare known shipping costs and see what still needs confirmation.</p>
           <div class="actions">
-            <a class="install" href="https://github.com/seryio2004/trimcart#install-the-extension"><img src="assets/chrome.svg" width="23" height="23" alt=""> Add to Chrome</a>
+            <a class="install" download href="trimcart.zip"><img src="assets/chrome.svg" width="23" height="23" alt=""> Download beta ZIP</a>
+            <a class="text-link" href="support/">How to install</a>
             <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Watch trailer</button>
           </div>
           <small><svg><use href="#shield"/></svg> Free · Open source · No cookies</small>
@@ -220,7 +221,7 @@
           <div class="copy">
             <h3>What if it ships from a European warehouse?</h3>
             <p>Check the origin and the total in the store. Fast delivery or a “.es” domain alone doesn’t confirm that the product is already in free circulation in the EU.</p>
-            <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md">See the checkout tests (in Spanish) <svg><use href="#external"/></svg></a>
+            <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/ENSAYO-REAL-ALIEXPRESS-2026-12-26.md">See the checkout tests <svg><use href="#external"/></svg></a>
           </div>
         </div>
         <div class="customs-info">
@@ -230,6 +231,24 @@
       </div>
     </section>
 
+    <section class="basket-lab wrap" aria-labelledby="split-title">
+      <div>
+        <h2 id="split-title">Is it cheaper <em>with shipping?</em></h2>
+        <p>Try moving one item to a second store. The original basket costs €30.00. The remaining AliExpress order costs €18.00. Choose a quote for the same variant.</p>
+      </div>
+      <div class="split-ticket">
+        <strong>SYNTHETIC · Two orders</strong>
+        <fieldset><legend>Second store</legend>
+          <label><input type="radio" name="shop" value="0" checked> PcComponentes</label>
+          <label><input type="radio" name="shop" value="1"> Amazon.es</label>
+          <label><input type="radio" name="shop" value="2"> eBay.es</label>
+        </fieldset>
+        <div aria-live="polite"><p id="split-math"></p><b id="split-result"></b></div>
+        <small>Illustration only. In MCP, recheck the original total. If it changes, TrimCart reports no difference.</small>
+      </div>
+      <div class="modes"><article><h3>Browser only</h3><p>Read your AliExpress Spain cart and compare offers you enter. No keys needed.</p></article><article><h3>Local API</h3><p>Search AliExpress and eBay catalogues with your own provider credentials.</p></article><article><h3>Agent + MCP</h3><p>Check a listing and compare complete quotes supplied by you or your agent.</p></article></div>
+    </section>
+    <script defer src="split.js"></script>
     <section class="agent" id="mcp">
       <div class="wrap spread">
         <div class="copy">
@@ -259,7 +278,7 @@
       <div class="wrap spread">
         <div class="copy">
           <h2>You decide<br><em>what you buy.</em></h2>
-          <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/docs/privacy.md">Read the privacy policy (in Spanish) <svg><use href="#external"/></svg></a>
+          <a class="text-link" href="privacy/">Read the privacy policy <svg><use href="#external"/></svg></a>
         </div>
         <div class="questions">
           <details open><summary>What can the extension read?</summary>
@@ -267,7 +286,7 @@
             <a class="text-link" href="https://github.com/seryio2004/trimcart/blob/main/apps/extension/public/manifest.json">Check the Chrome permissions <svg><use href="#external"/></svg></a>
           </details>
           <details><summary>Which stores can I compare?</summary>
-            <p>Start with your AliExpress Spain cart and add offers from Amazon.es, eBay.es, PcComponentes or other stores in Browser-only mode (no server, no keys). For now, automatic search in the AliExpress and eBay catalogues does need your own API keys and the local API. If the repo reaches <strong>100 GitHub stars</strong>, I’ll consider publishing it on the Chrome Web Store and hosting the API on my server, so nobody has to apply for AliExpress API access.</p>
+            <p>Start with your AliExpress Spain cart and add offers from Amazon.es, eBay.es, PcComponentes or other stores in Browser-only mode (no server, no keys). For now, automatic search in the AliExpress and eBay catalogues does need your own API keys and the local API.</p>
           </details>
           <details><summary>Which languages does it support?</summary>
             <p>English and Spanish. The panel follows Chrome’s language and works with AliExpress Spain in euros. The panels on this page are illustrations.</p>
@@ -290,11 +309,11 @@
         <div>
           <h2 id="outro">Trim your basket,<br><em>not your privacy.</em></h2>
           <div class="actions">
-            <a class="install" href="https://github.com/seryio2004/trimcart#install-the-extension"><img src="assets/chrome.svg" width="23" height="23" alt="">Add to Chrome</a>
+            <a class="install" download href="trimcart.zip"><img src="assets/chrome.svg" width="23" height="23" alt="">Download beta ZIP</a>
             <button class="play" aria-haspopup="dialog" aria-controls="trailer-modal"><svg aria-hidden="true"><use href="#play"/></svg>Watch trailer</button>
             <a class="repo" href="https://github.com/seryio2004/trimcart"><img src="assets/github.svg" width="20" height="20" alt="">GitHub <svg><use href="#external"/></svg></a>
           </div>
-          <p class="milestone"><strong>★ Goal: 100 GitHub stars.</strong> Browser-only mode needs no keys, but for now automatic search on AliExpress (and eBay) means applying for your own credentials and running the local API. If the repo reaches 100 ★, I’ll consider publishing TrimCart on the Chrome Web Store and hosting the API on my server, so nobody has to apply for AliExpress API access.</p>
+          <p class="milestone">At 100 GitHub stars, I’ll explore hosting the optional API.</p>
         </div>
         <img class="mascot" src="assets/mascot-wave.png" width="350" height="350" alt="" loading="lazy">
       </div>
@@ -314,6 +333,7 @@
     <div class="wrap">
       <a class="brand" href="#top"><img src="assets/trimcart-logo.svg" width="32" height="32" alt="">TrimCart</a>
       <a href="es/" hreflang="es" lang="es">Español</a>
+      <a href="support/">Setup &amp; support</a>
       <a href="https://github.com/seryio2004/trimcart/blob/main/LICENSE">MIT licence</a>
       <a href="https://github.com/seryio2004/trimcart">GitHub <svg><use href="#external"/></svg></a>
       <a href="https://github.com/seryio2004/trimcart#install-the-extension">Install <svg><use href="#external"/></svg></a>
