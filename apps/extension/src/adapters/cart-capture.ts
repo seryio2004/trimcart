@@ -33,7 +33,8 @@ export interface AliExpressSelectors {
 
 export type CaptureResult =
   | { kind: 'ok'; market: string; lines: RawLine[] }
-  | { kind: 'empty' | 'incomplete' | 'too-large' }
+  | { kind: 'empty' | 'too-large' }
+  | { kind: 'incomplete'; issue?: 'no-rows' | 'quantity'; row?: number }
   | { kind: 'not-a-cart' };
 
 export interface RawLine {
@@ -135,7 +136,7 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
   const lines: RawLine[] = [];
   const rows = list.querySelectorAll(s.line);
   if (rows.length > 50) return { kind: 'too-large' };
-  if (!rows.length) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'incomplete' };
+  if (!rows.length) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'incomplete', issue: 'no-rows' };
   for (const [index, el] of Array.from(rows).entries()) {
     const titleEl = el.querySelector(s.titleLink);
     const title = text(titleEl).slice(0, 300) || 'Producto sin título';
@@ -170,7 +171,7 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
 
     const qtyEl = el.querySelector(s.quantity) as HTMLInputElement | null;
     const qtyRaw = (qtyEl?.value ?? qtyEl?.getAttribute('value') ?? '').trim();
-    if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) return { kind: 'incomplete' };
+    if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) return { kind: 'incomplete', issue: 'quantity', row: index + 1 };
     const quantity = Number(qtyRaw);
 
     const cbEl = el.querySelector(s.checkbox) as HTMLInputElement | null;

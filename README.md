@@ -6,7 +6,7 @@
 
 **TrimCart está diseñado como un combo de agente de IA + extensión de Chrome + servidor MCP**, con el mismo motor determinista de comparación en céntimos. La extensión lee una cesta de AliExpress España o un producto individual en euros bajo tu acción; muestra candidatos, costes pendientes y una lista de compra por tienda. El MCP permite consultar los resultados y comparar referencias y ofertas que un asistente aporta. Un agente con acceso autorizado a un navegador **puede ayudarte a buscar y contrastar fichas y cotizaciones visibles**, incluso si el catálogo no devuelve suficientes datos. Tú autorizas y revisas cualquier acción sobre la tienda. La extensión y el MCP no modifican tu cesta ni inician pedidos o pagos.
 
-**Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. La integración automática de esas evidencias de navegador y catálogo está pendiente.
+**Estado actual:** el flujo combinado es asistido. El MCP no navega por sí solo ni la extensión verifica automáticamente todas las variantes, disponibilidad, portes o totales de checkout. El puente ya conserva la procedencia de los candidatos por línea y permite contrastar los datos aportados por un agente; falta automatizar y validar el ciclo completo de la cotización.
 
 **Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
 
@@ -140,7 +140,7 @@ El proceso MCP puede servir también la API. **Detén la API independiente** con
 1. Añade esta entrada a la configuración de servidores de tu cliente, conservando las demás. Sustituye la ruta por la ruta absoluta de `apps/mcp/cli.js`. Si el cliente no encuentra `node`, usa la ruta que imprime `node -p "process.execPath"`. En Windows puedes usar barras `/` en la ruta JSON.
 2. Reinicia el cliente o recarga sus servidores MCP. El cliente inicia el proceso y debe mantenerlo activo.
 3. Sigue los pasos para [conectar el panel](#conectar-el-panel). Optimiza una cesta desde la extensión. Busca el aviso **Resultado disponible en el MCP durante 5 min.**
-4. Pide al asistente «Usa `get_optimized_cart` y muéstrame los enlaces, el ahorro y los costes pendientes». Solo se comparte el último resultado de **Carrito** de ese proceso. **Producto individual** no lo actualiza.
+4. Pide al asistente «Usa `get_cart_evidence` para ver las líneas seleccionadas, candidatos y cobertura; después `get_optimized_cart` para los enlaces ganadores y costes pendientes». Solo se comparte el último resultado de **Carrito** de ese proceso. **Producto individual** no lo actualiza.
 
 ```json
 {
@@ -153,16 +153,16 @@ El proceso MCP puede servir también la API. **Detén la API independiente** con
 }
 ```
 
-El puente escucha en `127.0.0.1:8787`. Para elegir otro puerto añade `"env": {"ALICART_PORT": "8788"}` como propiedad de `trimcart` junto a `args` y ajusta la dirección del panel. El resultado se guarda en memoria hasta cinco minutos, hasta que otra cesta lo sustituya o hasta que termine el proceso. Los datos que ya haya recibido el asistente se rigen por la configuración de tu cliente.
+El puente escucha en `127.0.0.1:8787`. Para elegir otro puerto añade `"env": {"ALICART_PORT": "8788"}` como propiedad de `trimcart` junto a `args` y ajusta la dirección del panel. El resultado y la evidencia comercial de las líneas seleccionadas se guardan en memoria hasta cinco minutos, hasta que otra cesta los sustituya o hasta que termine el proceso. Los datos que ya haya recibido el asistente se rigen por la configuración de tu cliente.
 
 ## Flujo agente + extensión
 
 1. **Captura:** selecciona las líneas de AliExpress con Chrome y pulsa TrimCart. Comprueba identidad, variante y cantidades. Activa el puente MCP o una API con credenciales propias solamente si deseas compartir la captura con el servidor local.
-2. **Descubrimiento:** el motor consulta los catálogos configurados. El asistente puede usar `analyze_cart` con las líneas comerciales verificadas para consultar candidatos y cobertura, o `get_optimized_cart` para el último resultado del panel. Si un catálogo no sirve, el agente puede ayudarte a buscar anuncios públicamente visibles; estos últimos son candidatos descubiertos por el agente, no por el catálogo de TrimCart.
-3. **Verificación:** con acceso explícitamente autorizado a un navegador, el agente o tú podéis comprobar que las referencias y variantes, pack, estado, cantidad, disponibilidad, precio y portes coinciden. En la extensión usa **Revisar oferta del catálogo** o **Añadir oferta manual**, o suministra los datos comprobados al MCP. Un candidato sin evidencia sigue siendo incierto. El MCP no tiene navegador propio.
+2. **Descubrimiento:** el motor consulta los catálogos configurados. El asistente puede usar `analyze_cart` con las líneas comerciales verificadas para consultar candidatos y cobertura, o `get_cart_evidence` para obtener los candidatos por línea del último análisis del panel (sin reconsultar catálogos). `get_optimized_cart` conserva el resumen de ganadores. Si un catálogo no sirve, el agente puede ayudarte a buscar anuncios públicamente visibles; estos últimos son candidatos descubiertos por el agente, no por el catálogo de TrimCart.
+3. **Verificación:** con acceso explícitamente autorizado a un navegador, el agente o tú podéis comprobar que las referencias y variantes, pack, estado, cantidad, disponibilidad, precio y portes coinciden. En la extensión usa **Revisar oferta del catálogo** o **Añadir oferta manual**, o suministra los datos comprobados al MCP. Un candidato sin evidencia sigue siendo incierto. Con `review_catalog_candidate` puedes enviar observaciones comerciales de fichas vinculadas a la revisión efímera, a la línea y al candidato: modelo/GTIN o marca y MPN, variante, pack, estado, cantidad, precio de la variante seleccionada, fecha y disponibilidad. La herramienta comprueba la coherencia de los datos aportados, no autentica la ficha ni el stock, no sustituye productos ni calcula ahorro. El MCP no tiene navegador propio.
 4. **Cotización:** las herramientas `assist_aliexpress`, `open_aliexpress_review` y `get_aliexpress_review` apoyan una revisión de totales observados en el checkout, sin comprar. Compara los mismos productos/cantidades y contexto de entrega antes de decidir. No se imputan códigos HS ni se garantiza ahorro fiscal. **Nivel fiscal C.**
 
-El puente comparte el último resultado durante cinco minutos, no una captura completa de fichas ni una verificación automática de su identidad. Todavía no hay un traspaso extremo a extremo de la evidencia de navegador al MCP/panel sin intervención. [Ensayo real y próximos pasos](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
+El puente comparte el último resultado y las referencias comerciales minimizadas de las líneas seleccionadas y sus candidatos durante cinco minutos (origen, PID, URL limpia, precio anunciado, resultado de consulta y coincidencia). Las observaciones de fichas se distinguen como **AGENTE/USUARIO · APORTADA**. `ready-for-quote` significa datos aportados coherentes con identidad exacta y disponibilidad suficiente, nunca un ganador ni un ahorro. Las cotizaciones se comparan por separado y todavía no hay verificación automática de la ficha ni traspaso extremo a extremo de la cotización al panel. [Ensayo real y próximos pasos](docs/ENSAYO-CATALOGO-REAL-18-LINEAS-2026-12-26.md).
 
 ## MCP independiente
 
@@ -181,7 +181,7 @@ Usa la configuración anterior eliminando `"--extension"` de `args` y la coma qu
 | Se abre una página en blanco al hacer doble clic en `sidepanel.html` | El panel no se inicia como un HTML local. Carga la extensión en Chrome y pulsa su icono en una pestaña web. |
 | Falta permiso, la cesta está vacía o la página cambió | Pulsa el icono sobre el carrito cargado y comprueba la selección. Si falla la lectura, usa Producto individual y ofertas manuales. |
 | Aparece **Sin servidor** | La conexión está habilitada pero falló. Comprueba el proceso, el puerto y `/health`. Ante un fallo de conexión el panel calcula localmente y reintenta en la próxima búsqueda. |
-| MCP devuelve `cart: null` | Comprueba `bridge` en `get_optimized_cart`. `disabled` indica que falta `--extension`, `unavailable` indica un problema de puerto. Con `connected`, comprueba que el puerto coincida y vuelve a optimizar desde Chrome. |
+| MCP devuelve `cart: null` o `evidence: null` | Comprueba `bridge` en `get_optimized_cart`. `disabled` indica que falta `--extension`, `unavailable` indica un problema de puerto. Con `connected`, comprueba que el puerto coincida y vuelve a optimizar desde Chrome. |
 | No aparece ahorro o hay costes pendientes | Revisa modelo, pack, estado, variante, tiendas habilitadas, portes y filtros. Los portes visibles por línea pueden ser compartidos. El motor evita sumarlos como si fueran pedidos independientes. |
 
 El motor [`@cp/core`](packages/core/) calcula en céntimos y conserva los costes desconocidos como pendientes. En cestas grandes limita las combinaciones evaluadas. La mejor propuesta depende de la cobertura disponible. **Nivel fiscal C** significa que el cálculo aduanero automático está desactivado. Verifica los importes finales, descuentos e impuestos en cada tienda antes de decidir.

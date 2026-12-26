@@ -358,6 +358,37 @@ test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora
   expect(result.lines[1]!.unitPriceCents).toBeUndefined();
 });
 
+test('SINTÉTICO · captureAliExpressCart distingue tiendas dentro de una agrupación logística y diagnostica cantidades faltantes', async ({ page }) => {
+  await page.setContent(`
+    <div class="cart-wrap"><div class="cart-list">
+      <div class="group-shop-container">
+        <div class="cart-product"><a href="//www.aliexpress.com/store/111">Tienda A</a>
+          <a class="cart-product-name-title" href="https://es.aliexpress.com/item/1111.html">SINTÉTICO A</a>
+          <div class="cart-product-checkbox"><input type="checkbox" checked></div>
+          <input class="comet-v2-input-number-input" value="2"></div>
+        <div class="cart-product"><a href="//www.aliexpress.com/store/222">Tienda B</a>
+          <a class="cart-product-name-title" href="https://es.aliexpress.com/item/2222.html">SINTÉTICO B</a>
+          <div class="cart-product-checkbox"><input type="checkbox" checked></div>
+          <input class="comet-v2-input-number-input" value="5"></div>
+        <div class="cart-product"><a class="cart-product-name-title" href="https://es.aliexpress.com/item/3333.html">SINTÉTICO C</a>
+          <div class="cart-product-checkbox"><input type="checkbox"></div>
+          <input class="comet-v2-input-number-input" value="1"></div>
+      </div>
+      <div class="group-shop-container"><a href="//www.aliexpress.com/store/444">Tienda D</a>
+        <div class="cart-product"><a class="cart-product-name-title" href="https://es.aliexpress.com/item/4444.html">SINTÉTICO D</a>
+          <div class="cart-product-checkbox"><input type="checkbox" checked></div>
+          <input class="comet-v2-input-number-input" value="1"></div>
+      </div>
+    </div></div>`);
+  const result = await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+  if (result.kind !== 'ok') throw Error(result.kind);
+  expect(result.lines.map(l => [l.sellerId, l.quantity, l.selected])).toEqual([
+    ['111', 2, true], ['222', 5, true], [undefined, 1, false], ['444', 1, true],
+  ]);
+  await page.locator('.comet-v2-input-number-input').nth(1).fill('');
+  expect(await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS)).toEqual({ kind: 'incomplete', issue: 'quantity', row: 2 });
+});
+
 test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {
   await page.route('https://www.pccomponentes.com/sensor-bme280*', route => {
     const kind = new URL(route.request().url()).searchParams.get('caso');

@@ -11,9 +11,9 @@ afterAll(() => client.close());
 const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
 const product = { title: 'SINTÉTICO Z', brand: 'A', mpn: 'Z', packSize: 1, condition: 'new' };
 const offer = { ...product, marketplaceId: 'amazon-es', url: 'https://example.invalid/z', unitPriceCents: 90 };
-it('expone ocho herramientas con esquema y evidencia C', async () => {
+it('expone diez herramientas con esquema y evidencia C', async () => {
   const { tools } = await client.listTools();
-  expect(tools).toHaveLength(8);
+  expect(tools).toHaveLength(10);
   expect(tools.every(t => t.annotations?.readOnlyHint === (t.name !== 'open_aliexpress_review') && t.outputSchema)).toBe(true);
   expect((await call('get_status')).structuredContent).toMatchObject({ fiscalLevel: 'C', marketplaces: expect.arrayContaining([expect.objectContaining({ mode: 'synthetic' })]) });
 });
@@ -172,4 +172,54 @@ it('SINTÉTICO · sin selección no anuncia un total gratuito ni enlaces ganador
   const response = await call('analyze_cart', { lines: [{ ...product, selected: false }] });
   expect(response.structuredContent).toMatchObject({ optimizedCart: { status: 'incomplete', links: [] } });
   expect(JSON.stringify(response.content)).toContain('Sin productos seleccionados');
+});
+
+
+it('SINTÉTICO · puente de evidencia: solo seleccionados, procedencia, identidad, stock, revisión y limpieza', async () => {
+  const state = async () => (await call('get_cart_evidence')).structuredContent as { evidence: unknown };
+  const { port } = (await call('get_optimized_cart')).structuredContent as { port: number };
+  const base = 'http://127.0.0.1:' + port;
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  const selected = { ...product, lineId: 'original', productId: '1001', marketplaceId: 'aliexpress',
+    url: 'https://es.aliexpress.com/item/1001.html?tracking=PRIVATE_TEST', variant: { sku: 'DHT22 MODULE BLACK' },
+    quantity: 5, selected: true, unitPriceCents: 144, address: 'PRIVATE_TEST_ADDRESS' };
+  const custom = { ...product, productId: '2002', lineId: selected.lineId, marketplaceId: 'aliexpress',
+    url: 'https://www.aliexpress.com/item/2002.html?tracking=PRIVATE_TEST', variant: selected.variant, unitPriceCents: 77 };
+  const body = JSON.stringify({ demo: false, snapshot: { fingerprint: 'PRIVATE_TEST_FINGERPRINT', lines: [selected,
+    { ...selected, lineId: 'unselected', productId: '1003', title: 'PRIVATE_TEST_UNSELECTED', selected: false }] }, customOffers: [custom] });
+  const post = (body: string, from = origin, path = '/api/analyze') => fetch(base + path, { method: 'POST', headers: { origin: from, 'content-type': 'application/json' }, body });
+  await post('{}', origin, '/api/clear-optimized-cart');
+  expect(await state()).toMatchObject({ evidence: null });
+  await post(body, 'http://localhost:3000');
+  expect(await state()).toMatchObject({ evidence: null });
+  expect((await post(body)).status).toBe(200);
+  const shared = (await state())?.evidence as { revisionId: string; lines: Array<{ candidates: Array<{ candidateId: string; productId: string }> }> };
+  expect(shared).toMatchObject({ fiscalLevel: 'C', lines: [{ original: { lineId: 'original', quantity: 5, packSize: 1, condition: 'new',
+    url: 'https://es.aliexpress.com/item/1001.html' }, aliQuery: { attempted: false }, candidates: [{
+      productId: '2002', source: 'MANUAL', url: 'https://www.aliexpress.com/item/2002.html', reportedUnitPriceCents: 77, requiresReview: true,
+    }] }] });
+  expect(shared.lines).toHaveLength(1);
+  expect(JSON.stringify(shared)).not.toContain('PRIVATE_TEST');
+  const observedAt = new Date().toISOString();
+  const reviewed = { productId: '1001', url: 'https://www.aliexpress.com/item/1001.html', quantity: 5, observedAt,
+    variant: selected.variant, condition: 'new', packSize: 1, brand: 'A', mpn: 'Z', unitPriceCents: 144 };
+  const candidate = { ...reviewed, productId: '2002', url: 'https://es.aliexpress.com/item/2002.html', unitPriceCents: 142, availableQuantity: 12 };
+  const review = { revisionId: shared.revisionId, lineId: 'original', candidateId: shared.lines[0]!.candidates[0]!.candidateId,
+    market: 'ES-peninsula', original: reviewed, candidate };
+  const verified = await call('review_catalog_candidate', review);
+  expect(verified.structuredContent).toMatchObject({ status: 'ready-for-quote', match: 'exact', discoverySource: 'MANUAL',
+    observationSource: 'AGENTE/USUARIO · APORTADA', candidateUnitPriceCents: 142, reportedStock: 12, totalCents: null, savingsCents: null });
+  expect(verified.structuredContent).not.toHaveProperty('observedShippingCents');
+  expect((await call('review_catalog_candidate', { ...review, candidate: { ...candidate, availableQuantity: 4 } })).structuredContent).toMatchObject({ status: 'rejected' });
+  const { availableQuantity: _, ...withoutStock } = candidate;
+  expect((await call('review_catalog_candidate', { ...review, candidate: withoutStock })).structuredContent).toMatchObject({ status: 'pending', savingsCents: null });
+  for (const patch of [{ productId: '2003' }, { url: 'https://es.aliexpress.com/item/9999.html' }, { quantity: 4 },
+    { variant: { sku: 'DHT11' } }, { packSize: 2 }, { observedAt: '2026-01-01T00:00:00Z' }]) {
+    expect((await call('review_catalog_candidate', { ...review, candidate: { ...candidate, ...patch } })).isError).toBe(true);
+  }
+  expect((await call('review_catalog_candidate', { ...review, original: { ...reviewed, variant: { sku: 'DHT11' } } })).isError).toBe(true);
+  expect((await post(body)).status).toBe(200);
+  expect((await call('review_catalog_candidate', review)).isError).toBe(true);
+  await post('{}', origin, '/api/clear-optimized-cart');
+  expect(await state()).toMatchObject({ evidence: null });
 });

@@ -30,7 +30,13 @@ async function capture(): Promise<CaptureResponse> {
       : await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureCart, args: [FIXTURE_SELECTORS] });
     const result = injection?.result;
     if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
-    if (result.kind === 'empty' || result.kind === 'incomplete' || result.kind === 'too-large') return { ok: false, reason: result.kind };
+    if (result.kind === 'incomplete') {
+      const detail = result.issue === 'quantity' && Number.isInteger(result.row) && result.row! >= 1 && result.row! <= 50
+        ? `No se pudo leer una cantidad válida en la línea ${result.row}.`
+        : result.issue === 'no-rows' ? 'Todavía no se encontraron líneas comerciales en la cesta.' : undefined;
+      return { ok: false, reason: 'incomplete', ...(detail ? { detail } : {}) };
+    }
+    if (result.kind === 'empty' || result.kind === 'too-large') return { ok: false, reason: result.kind };
     if (result.kind !== 'ok') return { ok: false, reason: 'not-a-cart' };
     return { ok: true, snapshot: toSnapshot(result), source: kind === 'fixture' ? 'fixture' : 'aliexpress' };
   } catch (error) {

@@ -340,7 +340,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
     orderGroup: s => independent.get(s.lineId) === offerKey(s.offer) ? 'independent:' + s.lineId : 'default',
     maxAlternativesPerMarketplace: manual.length + 3 });
   const label = [demo && SYNTHETIC, aliQueried && 'AliExpress API · catálogo', (!demo || extras.length) && 'MANUAL', queried && 'eBay Browse API (' + (ebay.env === 'production' ? 'live' : 'sandbox') + ')'].filter(Boolean).join(' · ');
-  return { label, snapshot, constraints, offersByLine, skippedAliLines, aliQueries, marketplaces: marketplaces(ebay), result };
+  return { label, snapshot, constraints, offersByLine, skippedAliLines, aliQueries, matchRequirements: matching, marketplaces: marketplaces(ebay), result };
 }
 
 export async function compareProduct(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
