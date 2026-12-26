@@ -1,6 +1,13 @@
 // El texto español es la clave. TypeScript rechaza claves sin traducción inglesa.
 const EN = {
   'Diagnóstico de la fila': 'Row diagnostics',
+  'AliExpress solo ha cargado {0} de {1} productos.': 'AliExpress has only loaded {0} of {1} products.',
+  'AliExpress no ha terminado de cargar la lista.': 'AliExpress hasn\'t finished loading the list.',
+  'Baja hasta el final del carrito, espera a que aparezcan todos y vuelve a optimizar.': 'Scroll to the end of the cart, wait until they all appear and optimise again.',
+  'Ningún producto disponible': 'No products available',
+  'AliExpress marca como agotados todos los productos de la cesta.': 'AliExpress marks every product in the basket as sold out.',
+  '{0} producto agotado en AliExpress queda fuera de la comparación.': '{0} product sold out on AliExpress is left out of the comparison.',
+  '{0} productos agotados en AliExpress quedan fuera de la comparación.': '{0} products sold out on AliExpress are left out of the comparison.',
   'Solo indicadores técnicos. Selecciona el texto y cópialo para soporte. No se envía automáticamente.': 'Technical indicators only. Select the text and copy it for support. Nothing is sent automatically.',
   'Buscar alternativa · Búsqueda asistida; confirma variante, vendedor y origen': 'Find an alternative · Assisted search; confirm variant, seller and origin',
   'Sin referencia comercial segura. Abre la tienda y escribe solo tu búsqueda de producto.': 'No safe product reference. Open the store and enter only your product search.',

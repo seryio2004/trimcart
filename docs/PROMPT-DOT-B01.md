@@ -1,13 +1,21 @@
-# Dot · B-01 · recaptura de AliExpress España
+# Dot · B-01 y B-02 · validar la corrección en una cesta real
 
-Descarga el [ZIP de diagnóstico](../trimcart-B01-diagnostico.zip) de la raíz del repositorio. La revisión de la PR #10 por sí sola no incluye esta función. Comprueba el SHA-256 del final del documento antes de cargar la carpeta descomprimida en Chrome. Usa Solo navegador, sin API, MCP ni claves. Distingue la instalación de prueba de las anteriores. Lee AGENTS.md, docs/ESTADO.md, docs/PLAN.md y docs/ESPECIFICACION.md.
+**Causa de B-01:** las filas 12 y 13 eran productos agotados. AliExpress los pinta con otro componente, sin casilla, precio ni cantidad. El lector los cuenta y los deja fuera, y lo indica en el panel.
 
-Con el operador presente, en su sesión autorizada, deja que él controle la selección. No añadas ni elimines productos, no cambies cantidades, no avances al checkout. Si falta acceso o aparece una comprobación, para y documenta el bloqueo. No consultes cookies, tokens, contraseñas, direcciones ni pagos.
+**B-02, encontrado al investigarlo:** AliExpress carga la cesta por páginas al bajar. El lector anterior daba por completa una cesta a medias, como la captura de 10 líneas con el contador en 13. Ahora lo rechaza y pide bajar hasta el final.
 
-1. Anota los contadores agregados de la tienda y del panel en el estado inicial. Pide al operador que pruebe primero una selección parcial y luego la selección completa. Espera a que termine la carga antes de cada lectura. Si falla, repite una sola vez.
-2. En cada fallo de cantidad abre «Diagnóstico de la fila» y copia solo la línea B01-v1. No envíes HTML, capturas, identificadores, enlaces, nombres, valores de campos ni datos personales. Si no aparece el diagnóstico, anota la versión del paquete y el tipo de error.
-3. Comprueba visualmente si la posición indicada por el lector corresponde a una fila comprable, una fila no disponible, un duplicado o una sección distinta. La posición DOM puede diferir del orden visual. Si no puedes confirmarlo, indica «desconocido». Describe solo si hay control de cantidad visible, si es editable y si la fila se puede marcar. No deduzcas la causa por el contador.
-4. Que el operador restaure su selección inicial. Devuelve una tabla por estado con los contadores, el código, la observación y la reproducibilidad. No cambies código. Si falla, no continúes con las tandas ni con A/B/A.
+Detalle y pruebas en [DIAGNOSTICO-B01-2026-12-26.md](DIAGNOSTICO-B01-2026-12-26.md#resolución).
 
-Los indicadores rowBox y qtyBox solo señalan la existencia de un rectángulo de diseño. No prueban visibilidad efectiva. selection=unknown indica ausencia de evidencia, no una fila desmarcada. disabled se refiere a la casilla de selección. No propongas omitir filas ni usar cantidad uno por defecto.
-9378953791d04f7b97c902b44d8b1b16f30ffb8cc97c2176594c080eb9bd1bae  trimcart-B01-diagnostico.zip
+Descarga el [ZIP corregido](../trimcart-B01-corregido.zip) de la raíz del repositorio y comprueba el SHA-256 del final. Usa Solo navegador, sin API, MCP ni claves. Lee AGENTS.md y docs/ESTADO.md. El operador controla la selección en su sesión autorizada. No añadas, elimines ni cambies productos, no abras el checkout y no consultes cookies, tokens, contraseñas, direcciones ni pagos.
+
+1. **Carga parcial:** recarga el carrito y, sin bajar, pulsa Optimizar cesta. Si hay más productos por cargar, debe pedir que bajes y no mostrar totales. Si carga todo de golpe, anótalo como no aplicable.
+2. **Cesta completa:** baja hasta el final. Lee la cesta desmarcada, con un producto marcado y con todos. Dos lecturas por estado.
+3. Anota en cada estado: contador de la tienda, Continuar, productos y seleccionados del panel, y agotados que indica. Los productos del panel más los agotados deben sumar el contador de la tienda. Confirma visualmente que los agotados lo están.
+4. Compara con la tienda cantidad, variante y precio de cada línea.
+5. Si algo falla, copia solo el código B01-v2 y para. No propongas omitir filas ni suponer cantidades.
+6. Si todo cuadra, continúa con las tandas de catálogo y la comparación multitienda pendientes en INFORME-BETA-2026-12-26.md.
+
+Que el operador restaure su selección. Entrega una tabla anonimizada en una PR nueva, sin HTML, capturas, enlaces, nombres ni identificadores. No cambies código.
+
+SHA-256:
+438c49bc151d20848b10bf054ac98f06306d36b922d024502cac67e2481a4ec2  trimcart-B01-corregido.zip

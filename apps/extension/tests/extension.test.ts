@@ -45,6 +45,7 @@ function mockAliExpressDom(opts: {
     } : null;
     return {
       getClientRects: () => [{}],
+      matches: () => false,
       querySelectorAll: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? rowLinks : [],
       closest: (sel: string) => (sel === ALIEXPRESS_SELECTORS.shopGroup ? shopNode : null),
       querySelector: (sel: string) => {
@@ -61,7 +62,7 @@ function mockAliExpressDom(opts: {
     };
   });
 
-  const listNode = opts.products ? { querySelectorAll: (sel: string) => (sel === ALIEXPRESS_SELECTORS.line ? productNodes : []) } : null;
+  const listNode = opts.products ? { querySelector: (sel: string) => (sel === ALIEXPRESS_SELECTORS.listEnd ? makeEl('') : null), querySelectorAll: (sel: string) => (sel === ALIEXPRESS_SELECTORS.line ? productNodes : []) } : null;
   const rootNode = opts.hasCartWrap === false
     ? null
     : {

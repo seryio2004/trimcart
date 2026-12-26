@@ -29,11 +29,18 @@ export interface AliExpressSelectors {
   quantity: string;
   shipping: string;
   tax: string;
+  unavailable: string;
+  listEnd: string;
+  listCount: string;
 }
 
 export type CaptureResult =
-  | { kind: 'ok'; market: string; lines: RawLine[] }
+  /** unavailable: filas agotadas que la propia tienda retira de la compra. Se cuentan, nunca se omiten en silencio. */
+  | { kind: 'ok'; market: string; lines: RawLine[]; unavailable?: number }
   | { kind: 'empty' | 'too-large' }
+  | { kind: 'unavailable'; unavailable: number }
+  /** partial: la lista se carga por páginas al bajar y aún faltan. loaded/total son filas. */
+  | { kind: 'incomplete'; issue: 'partial'; loaded: number; total?: number; diagnostic: string }
   | { kind: 'incomplete'; issue?: 'no-rows' | 'quantity'; row?: number; diagnostic?: string }
   | { kind: 'not-a-cart' };
 
@@ -71,6 +78,13 @@ export const ALIEXPRESS_SELECTORS: AliExpressSelectors = {
   quantity: '.comet-v2-input-number-input',
   shipping: '.cart-product-ship-freight',
   tax: '.cart-product-block-tax',
+  // Contrastado con el código público de la página (ae-dida/shoppingcart 1.0.70, 26/12/2026).
+  // Un producto agotado usa otro componente: sin casilla, precio, cantidad ni enlace en el título.
+  unavailable: '.activity_cart_invalid_product',
+  // La lista añade este nodo solo cuando ya no quedan páginas por cargar.
+  listEnd: '.fixed-title',
+  // «Carrito (13)»: filas de toda la cesta, incluidas las agotadas.
+  listCount: '.cart-header-title',
 };
 
 export type PageKind = 'fixture' | 'aliexpress' | 'other';
@@ -135,8 +149,16 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
 
   const lines: RawLine[] = [];
   const rows = list.querySelectorAll(s.line);
-  if (rows.length > 50) return { kind: 'too-large' };
+  let unavailable = 0;
   if (!rows.length) return root.querySelector(s.empty) ? { kind: 'empty' } : { kind: 'incomplete', issue: 'no-rows' };
+  // La tienda carga la cesta por páginas. Sin prueba de que está completa, no
+  // hay totales: una cesta a medias parecería correcta y más barata.
+  const declared = /\((\d{1,4})\)/.exec(text(root.querySelector(s.listCount)))?.[1];
+  const total = declared === undefined ? undefined : Number(declared);
+  const ended = !!list.querySelector(s.listEnd);
+  if (!ended && !(total !== undefined && rows.length >= total))
+    return { kind: 'incomplete', issue: 'partial', loaded: rows.length, ...(total !== undefined ? { total } : {}),
+      diagnostic: `B01-v2 rows=${rows.length} total=${total ?? 'unknown'} end=0` };
   for (const [index, el] of Array.from(rows).entries()) {
     const titleEl = el.querySelector(s.titleLink);
     const title = text(titleEl).slice(0, 300) || 'Producto sin título';
@@ -175,11 +197,15 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     const checkedMarker = Boolean(el.querySelector(s.checkboxChecked));
     const selected = cbEl ? Boolean(cbEl.checked) : checkedMarker;
     if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) {
+      // Solo se aparta con prueba positiva: la tienda la marca como no comprable
+      // y no hay forma de seleccionarla. Cualquier otra fila ilegible bloquea.
+      const flagged = el.matches(s.unavailable);
+      if (flagged && !selected && (!cbEl || cbEl.disabled)) { unavailable++; continue; }
       // Only fixed codes, structural counts and flags. No DOM text, IDs, URLs or raw values.
       const state = !qtyEl ? 'missing' : !qtyRaw ? 'empty' : 'invalid';
       const selection = cbEl ? (cbEl.checked ? 'checked' : 'unchecked') : (checkedMarker ? 'marker' : 'unknown');
       const diagnostic = [
-        'B01-v1', 'row=' + (index + 1) + '/' + rows.length, 'qty=' + state,
+        'B01-v2', 'row=' + (index + 1) + '/' + rows.length, 'qty=' + state,
         'controls=' + el.querySelectorAll(s.quantity).length,
         'qtyBox=' + Number(!!qtyEl?.getClientRects().length),
         'rowBox=' + Number(!!el.getClientRects().length),
@@ -187,6 +213,7 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
         'item=' + Number(!!productMatch), 'price=' + Number(!!el.querySelector(s.price)),
         'sku=' + Number(!!el.querySelector(s.sku)), 'group=' + Number(!!el.closest(s.shopGroup)),
         'nested=' + Number(!!el.parentElement?.closest(s.line)),
+        'flagged=' + Number(flagged), 'end=' + Number(ended),
       ].join(' ');
       return { kind: 'incomplete', issue: 'quantity', row: index + 1, diagnostic };
     }
@@ -217,7 +244,9 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     if (sellerId) line.sellerId = sellerId;
     lines.push(line);
   }
-  return { kind: 'ok', market: 'ES-peninsula', lines };
+  if (!lines.length) return { kind: 'unavailable', unavailable };
+  if (lines.length > 50) return { kind: 'too-large' };
+  return { kind: 'ok', market: 'ES-peninsula', lines, ...(unavailable ? { unavailable } : {}) };
 }
 
 export function captureCart(s: CartSelectors): CaptureResult {

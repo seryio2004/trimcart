@@ -403,6 +403,7 @@ test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora
               <input type="text" class="comet-v2-input-number-input" value="1" />
             </div>
           </div>
+          <div class="fixed-ceiling"><div class="fixed-title"></div></div>
         </div>
       </div>
     </div>
@@ -459,6 +460,7 @@ test('SINTÉTICO · captureAliExpressCart distingue tiendas dentro de una agrupa
           <div class="cart-product-checkbox"><input type="checkbox" checked></div>
           <input class="comet-v2-input-number-input" value="1"></div>
       </div>
+      <div class="fixed-ceiling"><div class="fixed-title"></div></div>
     </div></div>`);
   const result = await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
   if (result.kind !== 'ok') throw Error(result.kind);
@@ -474,21 +476,95 @@ test('SINTÉTICO · B-01 bloquea la fila 12 sin exponer texto, URL ni cantidad i
   const valid = '<div class="cart-product"><input class="comet-v2-input-number-input" value="2"></div>';
   await page.setContent(`<div class="cart-wrap"><div class="cart-list">${valid.repeat(11)}
     <div class="cart-product"><a class="cart-product-name-title" href="https://es.aliexpress.com/item/999999.html">PRIVADO</a>
-    <div class="cart-product-checkbox"><input type="checkbox" disabled></div></div></div></div>`);
+    <div class="cart-product-checkbox"><input type="checkbox" disabled></div></div><div class="fixed-ceiling"><div class="fixed-title"></div></div></div></div>`);
   const capture = () => page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
   expect(await capture()).toEqual({ kind:'incomplete', issue:'quantity', row:12,
-    diagnostic:'B01-v1 row=12/12 qty=missing controls=0 qtyBox=0 rowBox=1 selection=unchecked disabled=1 item=1 price=0 sku=0 group=0 nested=0' });
+    diagnostic:'B01-v2 row=12/12 qty=missing controls=0 qtyBox=0 rowBox=1 selection=unchecked disabled=1 item=1 price=0 sku=0 group=0 nested=0 flagged=0 end=1' });
   await page.locator('.cart-product').last().evaluate(el => {
     el.insertAdjacentHTML('beforeend','<input class="comet-v2-input-number-input" value="PRIVADO" hidden>');
     el.querySelector('input')!.checked = true;
   });
   expect(await capture()).toEqual({ kind:'incomplete', issue:'quantity', row:12,
-    diagnostic:'B01-v1 row=12/12 qty=invalid controls=1 qtyBox=0 rowBox=1 selection=checked disabled=1 item=1 price=0 sku=0 group=0 nested=0' });
+    diagnostic:'B01-v2 row=12/12 qty=invalid controls=1 qtyBox=0 rowBox=1 selection=checked disabled=1 item=1 price=0 sku=0 group=0 nested=0 flagged=0 end=1' });
   await page.locator('.cart-product').last().evaluate(el => el.querySelectorAll('input')[1]!.value = '3');
   const recovered = await capture();
   if (recovered.kind !== 'ok') throw Error(recovered.kind);
   expect(recovered.lines).toHaveLength(12);
   expect(recovered.lines[11]).toMatchObject({ quantity:3, selected:true });
+});
+
+// Estructura copiada de los componentes públicos de la página (ae-dida/shoppingcart 1.0.70), con datos SINTÉTICOS.
+const aliRow = (i: number, checked = false) => `<div class="group-shop-container"><a href="//www.aliexpress.com/store/${100 + i}">Tienda</a>
+  <div class="cart-product-wrap-group-new"><div class="cart-product activity_cart_product">
+    <div class="cart-product-checkbox"><label class="comet-v2-checkbox"><input type="checkbox" ${checked ? 'checked' : ''}></label></div>
+    <div class="cart-product-body"><a href="//es.aliexpress.com/item/${1000 + i}.html"><div class="cart-product-img"></div></a></div>
+    <div class="cart-product-info"><div class="cart-product-name-new"><a class="cart-product-name-title" href="//es.aliexpress.com/item/${1000 + i}.html">SINTÉTICO ${i}</a></div>
+      <div class="cart-product-price-buynow">1,00€</div><input class="comet-v2-input-number-input" value="${i}"></div></div></div></div>`;
+const aliSoldOut = `<div class="cart-product-wrap-group-invalid"><div class="cart-product-wrap-group-new"><div class="cart-product activity_cart_invalid_product">
+  <div class="cart-product-body"><div><div class="cart-product-img"></div></div></div>
+  <div class="cart-product-info"><div class="cart-product-info-top"><div class="cart-product-name-new"><div class="cart-product-name-title">PRIVADO</div>
+    <div class="cart-product-name-ope"><span class="cart-product-name-ope-trashCan"></span></div></div></div>
+    <div class="cart-product-tip">Agotado</div><div class="cart-product-block"><div class="cart-product-ship"></div></div></div></div></div></div>`;
+const aliCart = (rows: string, { total, end = true }: { total?: number; end?: boolean } = {}) => `<div class="cart-wrap">
+  ${total === undefined ? '' : `<div class="cart-header-content"><div class="cart-header-title"><div>Carrito (${total})</div></div></div>`}
+  <div class="cart-list">${rows}${end ? '<div class="fixed-ceiling"><div class="fixed-title" style="height:1px"></div></div>' : ''}</div></div>`;
+const aliRows = (n: number, checked = 0) => Array.from({ length: n }, (_, i) => aliRow(i + 1, i < checked)).join('');
+
+test('SINTÉTICO · B-01: 11 productos y 2 agotados se leen con cero, uno u once marcados', async ({ page }) => {
+  const capture = () => page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+  for (const checked of [0, 1, 11]) {
+    await page.setContent(aliCart(aliRows(11, checked) + aliSoldOut.repeat(2), { total: 13 }));
+    const result = await capture();
+    if (result.kind !== 'ok') throw Error(JSON.stringify(result));
+    expect(result.unavailable).toBe(2);
+    expect(result.lines.map(l => l.quantity)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(result.lines.filter(l => l.selected)).toHaveLength(checked);
+    expect(JSON.stringify(result)).not.toContain('PRIVADO');
+  }
+  await page.setContent(aliCart(aliSoldOut.repeat(2), { total: 2 }));
+  expect(await capture()).toEqual({ kind: 'unavailable', unavailable: 2 });
+  // Sin la marca de la tienda, o si se puede marcar, una fila ilegible sigue bloqueando.
+  await page.setContent(aliCart(aliRows(11) + aliSoldOut.replace('activity_cart_invalid_product', ''), { total: 12 }));
+  expect(await capture()).toMatchObject({ kind: 'incomplete', issue: 'quantity', row: 12, diagnostic: expect.stringContaining('flagged=0') });
+  await page.setContent(aliCart(aliRows(1) + aliSoldOut.replace('<div class="cart-product-body">', '<div class="cart-product-checkbox"><input type="checkbox"></div><div class="cart-product-body">'), { total: 2 }));
+  expect(await capture()).toMatchObject({ kind: 'incomplete', issue: 'quantity', row: 2, diagnostic: expect.stringContaining('flagged=1') });
+});
+
+test('SINTÉTICO · B-02: una cesta cargada a medias no se acepta como completa', async ({ page }) => {
+  const capture = () => page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+  await page.setContent(aliCart(aliRows(10), { total: 13, end: false }));
+  expect(await capture()).toEqual({ kind: 'incomplete', issue: 'partial', loaded: 10, total: 13, diagnostic: 'B01-v2 rows=10 total=13 end=0' });
+  await page.setContent(aliCart(aliRows(10), { end: false }));
+  expect(await capture()).toMatchObject({ kind: 'incomplete', issue: 'partial', loaded: 10 });
+  // Basta una de las dos pruebas: el final de la lista o el contador de la tienda.
+  await page.setContent(aliCart(aliRows(10), { total: 10, end: false }));
+  expect(await capture()).toMatchObject({ kind: 'ok' });
+  await page.setContent(aliCart(aliRows(10)));
+  expect(await capture()).toMatchObject({ kind: 'ok' });
+  // El límite de 50 cuenta productos comprables, no filas agotadas.
+  await page.setContent(aliCart(aliRows(50) + aliSoldOut.repeat(3), { total: 53 }));
+  expect(await capture()).toMatchObject({ kind: 'ok', unavailable: 3 });
+  await page.setContent(aliCart(aliRows(51), { total: 51 }));
+  expect(await capture()).toEqual({ kind: 'too-large' });
+});
+
+test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('settings.v1');
+    let calls = 0;
+    Object.assign(window, { chrome: { windows: { getCurrent: async () => ({ id: 5 }) },
+      storage: { session: { get: async () => ({}), onChanged: { addListener() {}, removeListener() {} } } },
+      runtime: { id: 'SINTETICO', sendMessage: async () => calls++ === 0
+        ? { ok: false, reason: 'incomplete', partial: true, detail: 'AliExpress solo ha cargado 10 de 13 productos.', diagnostic: 'B01-v2 rows=10 total=13 end=0' }
+        : { ok: true, source: 'aliexpress', unavailable: 2, snapshot: { fingerprint: 'S', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
+          lines: [{ lineId: 'a', productId: '123', marketplaceId: 'aliexpress', title: 'SINTÉTICO', quantity: 1, unitPriceCents: 100,
+            variant: {}, selected: true, locked: false, url: 'https://es.aliexpress.com/item/123.html' }] } } } } });
+  });
+  await page.goto(panelUrl.split('?')[0]!);
+  await page.getByRole('button', { name: 'Optimizar cesta' }).click();
+  await expect(page.getByRole('alert')).toContainText('10 de 13 productos. Baja hasta el final del carrito');
+  await page.getByRole('button', { name: 'Optimizar cesta' }).click();
+  await expect(page.locator('.audit')).toContainText('2 productos agotados en AliExpress quedan fuera de la comparación.');
 });
 
 test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {

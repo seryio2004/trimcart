@@ -78,7 +78,7 @@ En este modo el panel ejecuta el motor en Chrome sin contactar con la API ni con
 
 ### Comparar una cesta
 
-1. Abre [el carrito de AliExpress España](https://es.aliexpress.com/p/shoppingcart/index.html), selecciona los productos y espera a que se carguen. Pulsa el icono de TrimCart en esa pestaña para conceder acceso puntual e iniciar la lectura.
+1. Abre [el carrito de AliExpress España](https://es.aliexpress.com/p/shoppingcart/index.html), selecciona los productos y baja hasta el final para que se carguen todos. Pulsa el icono de TrimCart en esa pestaña para conceder acceso puntual e iniciar la lectura.
 2. En **Productos** revisa selección, cantidad, variante, vendedor y portes. Bloquea las líneas que quieras conservar. En **Preferencias** puedes ajustar tiendas, Prime, almacenes UE, valoración, fecha límite y ahorro mínimo.
 3. En cada artículo seleccionado pulsa **Completar datos del producto**. Revisa el precio unitario y rellena GTIN o marca y MPN, unidades por pack y estado. La variante capturada se conserva. Puedes añadir atributos como `color=azul; talla=M`. **Restaurar datos capturados** deshace esa edición.
 4. Abre **Añadir oferta manual**. Pega la URL HTTPS o, en una ficha de la misma ventana, pulsa el icono y elige **Capturar oferta de esta pestaña**. Con proveedores activos, **Revisar oferta del catálogo** permite partir de un anuncio. Contrasta los datos en la tienda, incluida la variante con las mismas claves que el original (por ejemplo `sku=azul`). Pulsa **Guardar y recalcular**.

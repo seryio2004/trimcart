@@ -29,6 +29,7 @@ const CAPTURE_PROBLEMS: Record<Exclude<CaptureResponse, { ok: true }>['reason'],
   'no-permission': { title: t('Falta permiso para leer esta pestaña'), body: t('Pulsa el icono de la extensión estando en la página del carrito: así das permiso solo para esa pestaña.') },
   'not-a-cart': { title: t('Esta página no es un carrito compatible'), body: t('Abre tu cesta en AliExpress España (es.aliexpress.com/p/shoppingcart/index.html) o usa el carrito de ejemplo.') },
   empty: { title: t('El carrito está vacío'), body: t('Añade productos al carrito y vuelve a analizarlo.') },
+  unavailable: { title: t('Ningún producto disponible'), body: t('AliExpress marca como agotados todos los productos de la cesta.') },
   incomplete: { title: t('La cesta aún no se puede leer completa'), body: t('Espera a que se carguen los productos y comprueba las cantidades antes de volver a optimizar.') },
   'too-large': { title: t('La cesta supera las 50 líneas'), body: t('Para evitar totales parciales, compara los productos de uno en uno en «Producto individual».') },
   assisted: { title: t('Modo asistido en AliExpress'), body: t('La lectura automática del carrito real aún no está validada. Mientras tanto, prueba con el carrito de ejemplo.') },
@@ -53,6 +54,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [capture, setCapture] = useState<CartSnapshot>();
   const [reviews, setReviews] = useState<Reviews>(new Map());
+  const [unavailable, setUnavailable] = useState(0);
   const [manualTotal, setManualTotal] = useState<ManualTotal>();
   const [priority, setPriority] = useState<string>();
   const [priorityAttempt, retryPriority] = useState(0);
@@ -180,7 +182,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [snapshot, locked, settings, loaded, analyze]);
 
-  const start = (snap: CartSnapshot, from: typeof source) => {
+  const start = (snap: CartSnapshot, from: typeof source, soldOut = 0) => {
+    setUnavailable(soldOut);
     setPhase({ kind: 'analyzing' });
     setManual([]); setLocked([]); setData(undefined);
     setReviews(new Map()); setManualTotal(undefined); setPriority(undefined); setExpiryNote(false);
@@ -200,10 +203,10 @@ export function App() {
       if (!response.ok) {
         if (base) void api.clearOptimizedCart(base);
         const p = CAPTURE_PROBLEMS[response.reason];
-        setPhase({ kind: 'problem', ...p, ...(response.reason === 'incomplete' && response.diagnostic ? { diagnostic: response.diagnostic } : {}), body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + p.body : p.body, action: 'demo' });
+        setPhase({ kind: 'problem', ...p, ...(response.reason === 'incomplete' && response.diagnostic ? { diagnostic: response.diagnostic } : {}), body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + (response.partial ? t('Baja hasta el final del carrito, espera a que aparezcan todos y vuelve a optimizar.') : p.body) : p.body, action: 'demo' });
         return;
       }
-      start(response.snapshot, response.source);
+      start(response.snapshot, response.source, response.unavailable);
     } catch {
       if (captureId !== request.current) return;
       if (base) void api.clearOptimizedCart(base);
@@ -316,7 +319,7 @@ export function App() {
           <span>{FISCAL_NOTICE}</span>
         </div>
         {snapshot && <>
-          <CartAudit snapshot={snapshot} source={source} />
+          <CartAudit snapshot={snapshot} source={source} unavailable={unavailable} />
           {source === 'aliexpress' && selectedCount > 0 && <CartTotal key={snapshot.capturedAt}
             snapshot={snapshot} value={manualTotal} change={setManualTotal} />}
           {expiryNote && <p className="warn" role="status">{t('Caducó un total manual. Comprueba los importes antes de usar la comparación.')} <button className="link" onClick={() => setExpiryNote(false)}>{t('Entendido')}</button></p>}
@@ -440,7 +443,7 @@ function Summary({ data, analyzing, snapshot, count }: { data: AnalyzeResponse |
   );
 }
 
-function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: string | undefined }) {
+function CartAudit({ snapshot, source, unavailable }: { snapshot: CartSnapshot; source: string | undefined; unavailable: number }) {
   const lines: CapturedCartLine[] = snapshot.lines;
   const selected = lines.filter(l => l.selected);
   const withShip = selected.filter(l => l.shippingCents !== undefined);
@@ -464,6 +467,7 @@ function CartAudit({ snapshot, source }: { snapshot: CartSnapshot; source: strin
         t('Falta confirmar el envío de {0} de {1} productos.', selected.length - withShip.length, selected.length)}</p>}
       {withShip.length > 1 && totalShip === undefined && <p className="fine">{t('La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.')}</p>}
       {source === 'aliexpress' && selected.length > 0 && <p className="fine">{t('Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.')}</p>}
+      {unavailable > 0 && <p className="fine">{t(unavailable === 1 ? '{0} producto agotado en AliExpress queda fuera de la comparación.' : '{0} productos agotados en AliExpress quedan fuera de la comparación.', unavailable)}</p>}
       {importCount > 0 && <p className="warn"><Icon name="alert" /><span>
         <b>{t(importCount === 1 ? 'Aviso de cargos de importación en {0} producto.' : 'Aviso de cargos de importación en {0} productos.', importCount)}</b> {t('Es un aviso de la tienda, no un cargo por producto. Compara los gastos estimados en el resumen de cada cesta.')}
       </span></p>}

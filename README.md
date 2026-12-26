@@ -78,7 +78,7 @@ In this mode the panel runs the engine inside Chrome without contacting the API 
 
 ### Compare a basket
 
-1. Open [the AliExpress Spain cart](https://es.aliexpress.com/p/shoppingcart/index.html), select the products and wait for them to load. Click the TrimCart icon on that tab to grant one-time access and start reading.
+1. Open [the AliExpress Spain cart](https://es.aliexpress.com/p/shoppingcart/index.html), select the products and scroll to the end so they all load. Click the TrimCart icon on that tab to grant one-time access and start reading.
 2. In **Products**, review selection, quantity, variant, seller and shipping. Lock the lines you want to keep. In **Preferences** you can adjust stores, Prime, EU warehouses, rating, deadline and minimum savings.
 3. On each selected item, click **Complete product details**. Check the unit price and fill in the GTIN, or brand and MPN, plus units per pack and condition. The captured variant is kept. You can add attributes such as `color=blue; size=M`. **Restore captured data** undoes that edit.
 4. Open **Add manual offer**. Paste the HTTPS URL or, on a product page in the same window, click the icon and choose **Capture offer from this tab**. With active providers, **Review catalogue offer** lets you start from a listing. Check the details in the store, including the variant, using the same keys as the original (for example `sku=blue`). Click **Save and recalculate**.

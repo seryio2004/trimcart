@@ -32,15 +32,21 @@ async function capture(): Promise<CaptureResponse> {
     const result = injection?.result;
     if (!result || typeof result !== 'object') return { ok: false, reason: 'error', detail: 'Sin respuesta de la página' };
     if (result.kind === 'incomplete') {
-      const detail = result.issue === 'quantity' && Number.isInteger(result.row) && result.row! >= 1 && result.row! <= 50
+      const count = (n: number | undefined) => Number.isInteger(n) && n! >= 0 && n! <= 9999;
+      const detail = result.issue === 'partial'
+        ? count(result.loaded) && count(result.total)
+          ? t('AliExpress solo ha cargado {0} de {1} productos.', result.loaded, result.total!)
+          : t('AliExpress no ha terminado de cargar la lista.')
+        : result.issue === 'quantity' && Number.isInteger(result.row) && result.row! >= 1 && result.row! <= 50
         ? t('No se pudo leer una cantidad válida en la línea {0}.', result.row!)
         : result.issue === 'no-rows' ? t('Todavía no se encontraron líneas comerciales en la cesta.') : undefined;
-      return { ok: false, reason: 'incomplete', ...(detail ? { detail } : {}),
+      return { ok: false, reason: 'incomplete', ...(result.issue === 'partial' ? { partial: true } : {}), ...(detail ? { detail } : {}),
         ...(result.diagnostic ? { diagnostic: result.diagnostic } : {}) };
     }
-    if (result.kind === 'empty' || result.kind === 'too-large') return { ok: false, reason: result.kind };
+    if (result.kind === 'empty' || result.kind === 'unavailable' || result.kind === 'too-large') return { ok: false, reason: result.kind };
     if (result.kind !== 'ok') return { ok: false, reason: 'not-a-cart' };
-    return { ok: true, snapshot: toSnapshot(result), source: kind === 'fixture' ? 'fixture' : 'aliexpress' };
+    return { ok: true, snapshot: toSnapshot(result), source: kind === 'fixture' ? 'fixture' : 'aliexpress',
+      ...(result.unavailable && Number.isInteger(result.unavailable) ? { unavailable: result.unavailable } : {}) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // Sin gesto reciente o sin permiso de host: pedir al usuario que vuelva a pulsar el icono.

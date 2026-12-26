@@ -46,3 +46,20 @@ La selección original se restauró y se comprobó `Continuar (0)`; el contador 
 **Estado:** B-01 continúa bloqueando la validación real de cestas grandes. Antes de corregir selectores debe obtenerse evidencia positiva y anonimizada que distinga la fila comercial de otros elementos del DOM, y reproducirse esa estructura en un fixture. El siguiente ensayo debe comprobar desmarcado, parcial y completo, sin inventar cantidades ni descartar artículos válidos.
 
 Sin cambios de código ni de landing. Diagnóstico realizado sin commits; publicación documental posterior mediante PR por petición del autor.
+
+## Resolución
+
+**Causa demostrada (26/12/2026).** Se revisó el código público de la página del carrito (`ae-dida/shoppingcart` 1.0.70), sin sesión.
+
+- Un producto agotado usa un componente propio: `.cart-product.activity_cart_invalid_product` dentro de `.cart-product-wrap-group-invalid`. No tiene casilla, precio, cantidad ni tienda, y su título no es un enlace.
+- Al ejecutar ese componente original con datos inventados (11 filas normales y 2 agotadas), el lector anterior devolvió **el mismo código que la cesta real, carácter por carácter**. Encaja con el contador 13 y Continuar 11.
+
+**Segundo fallo, B-02.** La lista se carga por páginas al bajar. Con el componente original y páginas pendientes, el lector anterior aceptaba 10 filas como cesta completa. Es compatible con la primera captura real, de 10 líneas con el contador en 13. Los totales de una cesta así no son fiables.
+
+**Corrección**
+
+- Una fila sin cantidad solo queda fuera si la tienda la marca como no disponible y no se puede seleccionar. Se cuenta y se muestra en el panel. Cualquier otra fila ilegible sigue bloqueando la lectura.
+- No hay totales sin prueba de cesta completa: el nodo que la tienda añade al terminar la lista, o un contador que coincida con las filas.
+- El límite de 50 cuenta productos comprables.
+
+Con el componente original, el lector nuevo da 11 productos y 2 agotados, y rechaza la lista parcial. **Pendiente:** repetirlo en la cesta real con [PROMPT-DOT-B01.md](PROMPT-DOT-B01.md). Si AliExpress cambia la página, el lector se detiene en lugar de calcular con datos incompletos.

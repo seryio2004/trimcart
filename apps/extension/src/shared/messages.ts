@@ -6,8 +6,8 @@ import type { CapturedOffer } from '../adapters/offer-capture';
 export type Request = { type: 'capture-cart' } | { type: 'capture-offer' };
 
 export type CaptureResponse =
-  | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress' }
-  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string; diagnostic?: string };
+  | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress'; unavailable?: number }
+  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'unavailable' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string; diagnostic?: string; partial?: true };
 
 export type OfferCaptureResponse =
   | { ok: true; offer: CapturedOffer }
