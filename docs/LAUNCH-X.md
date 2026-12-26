@@ -1,94 +1,152 @@
-# X / Twitter Launch Thread — TrimCart (English · Non-Premium ≤ 280 chars/tweet)
+# Kit de lanzamiento para El Reto X (`@adrian_dev`) — TrimCart
 
-> **Tone:** Direct, builder-in-public, crisp observations, real measured numbers, zero corporate fluff, zero cringe hashtags, zero exaggerated claims. Every single tweet below is verified **≤ 280 characters** so it posts cleanly without X Premium.
+> **Tono:** directo, honesto, de builder en público, cifras reales medidas el 14/12/2026 en checkout de AliExpress España, cero humo, cero hashtags de relleno. Cada tuit está verificado en **≤ 280 caracteres** para publicar sin X Premium.
 
 ---
 
-## Thread (6 tweets · ready to copy-paste)
+## 1. Hilo principal en español (para el reto de `@adrian_dev`)
 
-### Tweet 1 (Hook + 20s native video — NO external link here so X doesn't throttle reach)
+### Tuit 1 (Gancho + vídeo tráiler nativo 1080p — SIN enlace externo para no frenar el alcance)
 ```text
-eu customs now charges ~€6.05 per category on AliExpress orders under €150.
+Para el reto de @adrian_dev:
 
-my €108 electronics cart had €36.30 in import fees.
+Pedí 108 € en piezas de AliExpress y aduanas UE me clavó 36,30 € en tasas (6 × 6,05 €).
 
-so I built TrimCart: an open-source Chrome extension + MCP server that cuts your cart cost in 1 click.
+Así que monté TrimCart: extensión Chrome + servidor MCP open-source que audita tu cesta, evita duplicar tasas y busca alternativas reales.
 
-demo below:
+Tráiler:
+```
+*(279 chars)*
+
+### Tuit 2 (La prueba real en checkout — dato verificable)
+```text
+Lo más loco que medí en checkout real en España (14/12/2026):
+
+2× BME280 en 2 vendedores distintos: 12,09 € de tasas (16,71 € total)
+2× BME280 en el MISMO anuncio: 6,04 € de tasas (10,41 € total)
+
+Mismo sensor. 38 % más barato solo por no partir vendedores.
 ```
 *(265 chars)*
 
-### Tweet 2 (The real checkout discovery — concrete proof)
+### Tuit 3 (Por qué NO es un wrapper de LLM)
 ```text
-the crazy part I found testing live checkout in Spain:
+El motor NO usa un LLM para las cuentas.
 
-2× BME280 sensors from 2 sellers: €12.09 in import fees (€16.71 total)
+Un LLM te cambia un ESP32 por un ESP8266, asume Prime y se inventa el envío gratis.
+
+@cp/core es TypeScript determinista en céntimos enteros: envío ausente ≠ 0 €, 5 V ≠ 3.3 V, pack ×2 ≠ ×1 y búsqueda beam con 184 tests.
+```
+*(271 chars)*
+
+### Tuit 4 (Extensión Solo navegador + servidor MCP para agentes)
+```text
+El mismo motor corre en dos sitios:
+
+1. Extensión Chrome MV3 (Solo navegador): lee tu cesta real de AliExpress España, avisa de tasas UE, captura cualquier ficha en 1 clic (JSON-LD) y enlaza almacenes UE.
+2. Servidor MCP (stdio + --extension) para Claude, Cursor y Codex.
+```
+*(278 chars)*
+
+### Tuit 5 (Privacidad y transparencia radical)
+```text
+Reglas de privacidad que no quise romper:
+
+- permisos mínimos MV3 (activeTab, scripting, storage, sidePanel)
+- cero cookies, cero scraping masivo, nunca toca checkout ni pagos
+- nivel fiscal C honesto: no se inventa aranceles que no puede probar
+- MIT open-source
+```
+*(269 chars)*
+
+### Tuit 6 (Landing + GitHub + CTA)
+```text
+Código abierto (MIT), landing interactiva con nuestra nueva mascota y ZIP listo para Chrome:
+
+Repo: https://github.com/seryio2004/trimcart
+Landing: <URL_LANDING>
+
+¿Qué tienda europea añadirías después de AliExpress, eBay UE, Amazon.es y PcComponentes?
+```
+*(259 chars con dominio corto)*
+
+---
+
+## 2. Alternativa en inglés (alcance internacional)
+
+### Tweet 1 (Hook + native trailer — NO external link)
+```text
+EU customs now charges ~€6.05 per category on AliExpress orders under €150.
+
+My €108 electronics cart had €36.30 in import fees.
+
+So I built TrimCart: an open-source Chrome extension + MCP server that audits your cart and trims wasted fees.
+
+Trailer below:
+```
+*(264 chars)*
+
+### Tweet 2 (Real checkout proof)
+```text
+The crazy part I measured live at Spain checkout (Dec 14, 2026):
+
+2× BME280 from 2 sellers: €12.09 in import fees (€16.71 total)
 2× BME280 from the SAME listing: €6.04 in fees (€10.41 total)
 
-same exact sensor. 38% cheaper just by not splitting sellers.
+Same exact sensor. 38% cheaper just by not splitting sellers.
 ```
-*(265 chars)*
+*(261 chars)*
 
-### Tweet 3 (Why it's NOT an LLM wrapper)
+### Tweet 3 (Deterministic core, not an LLM wrapper)
 ```text
 I didn't let an LLM do the math.
 
-LLMs confuse an ESP8266 with an ESP32, assume you have Prime, and break shipping totals.
+LLMs swap an ESP32 for an ESP8266, assume Prime, and hallucinate €0 shipping.
 
-the core engine is deterministic TypeScript in integer cents. missing shipping is never €0. beam search handles big carts in ms.
+@cp/core is deterministic TypeScript in integer cents: missing shipping ≠ €0, 5V ≠ 3.3V, pack ×2 ≠ ×1, beam search, 184 unit tests + 11 Chromium E2E.
 ```
-*(265 chars)*
+*(275 chars)*
 
-### Tweet 4 (Same engine for Chrome + AI agents via MCP)
+### Tweet 4 (Chrome MV3 + MCP + Privacy + Repo)
 ```text
-same engine runs in two places:
+Same engine runs in two places:
+- Chrome MV3 extension (zero-setup local mode, activeTab only, 0 cookies, 1-click JSON-LD offer capture)
+- stdio MCP server (--extension bridge) for Claude, Cursor & Codex
 
-1. Chrome MV3 extension — reads your real AliExpress Spain cart, flags import fees, lets you pull EU alternatives (AliExpress EU, eBay EU, Amazon, PcComponentes) or capture any tab in 1 click.
-2. stdio MCP server for Claude & Cursor.
-```
-*(274 chars)*
-
-### Tweet 5 (Privacy & radical transparency — builds huge trust on X)
-```text
-privacy rules I refused to break:
-
-- minimal MV3 permissions (activeTab only)
-- zero cookies, zero scraping, never touches checkout or payments
-- MIT open source
-
-if we enable affiliate links later, it costs you €0 extra and just pays for the API cache server.
-```
-*(270 chars)*
-
-### Tweet 6 (Links + CTA)
-```text
-code is live on GitHub (MIT):
+MIT open-source:
 https://github.com/seryio2004/trimcart
-
-landing + Chrome Web Store link going live next.
-
-what EU store should we add an adapter for next?
 ```
-*(172 chars)*
+*(266 chars)*
 
 ---
 
-## Alternative Hook (if you prefer the pure AI/dev angle for Tweet 1)
-```text
-I asked an LLM to optimize my AliExpress cart.
+## 3. Activos generados para el Reto X
 
-it swapped an ESP32 for an ESP8266 and hallucinated free shipping.
-
-so I built TrimCart: a deterministic TypeScript optimizer that runs as both a Chrome extension and an MCP server.
-
-real EU cart savings in 20s:
-```
-*(270 chars)*
+| Activo | Ruta | Uso |
+| --- | --- | --- |
+| Tráiler 1080p 60 fps | `trailer/salida/trimcart-trailer.mp4` | Subir nativo en el Tuit 1 |
+| Copia web 720p | `landing/assets/trimcart-trailer-720p.mp4` | Modal «Ver tráiler» en la landing |
+| Portada del vídeo | `trailer/salida/portada-x.png` | Miniatura del vídeo en X (1920×1080) y poster del modal |
+| Tarjeta social / OG | `landing/assets/og-trimcart.png` | `og:image` / `twitter:image` (1200×630) y Social Preview en GitHub |
+| Mascota TrimCart (3 poses) | `landing/assets/mascot-{snip,inspect,wave}.png` | Landing, tráiler, tarjeta social y avatar |
+| Imágenes del README | `docs/trimcart-hero.png`, `docs/trimcart-customs.png` | Portada visual del repositorio en GitHub |
 
 ---
 
-## Pre-publish checklist
-- [ ] Attach the final 20 s native MP4 video to Tweet 1 (never put the GitHub link in Tweet 1).
-- [ ] Double-check `git status` has zero `.env` or secrets tracked.
-- [ ] Keep affiliate disclosure transparent on the landing and README.
-- [ ] Post around 10:00–12:00 CET or 16:00–18:00 CET (peak EU + US tech overlap).
+## 4. Configuración recomendada del repositorio en GitHub
+
+- **Description:** `Open-source Chrome MV3 extension + MCP server that audits AliExpress Spain carts, flags EU import fees, and compares verified offers in integer cents.`
+- **Website:** URL donde despliegues `landing/` (Cloudflare Pages / GitHub Pages).
+- **Topics:** `chrome-extension`, `mcp`, `aliexpress`, `price-comparison`, `eu-customs`, `typescript`, `open-source`
+- **Social Preview:** subir `landing/assets/og-trimcart.png` en *Settings → General → Social preview*.
+
+---
+
+## 5. Checklist antes de publicar
+
+- [ ] Adjuntar `trailer/salida/trimcart-trailer.mp4` al Tuit 1 (y `trailer/salida/portada-x.png` si el editor de X permite elegir portada).
+- [ ] (Opcional) Si quieres versión con voz en off como SynthDojo/Gantry, ejecutar `ELEVENLABS_API_KEY=... node trailer/scripts/voz.mjs graba` y remezclar/re-renderizar con `trailer/scripts/musica.py` + `trailer/scripts/pelicula.sh`.
+- [ ] Desplegar `landing/` y sustituir `<URL_LANDING>` en el Tuit 6 y en los `og:url` / `canonical` si usas dominio propio.
+- [ ] Verificar con el Card Validator / borrador de X que carga `og-trimcart.png` sin cortar el titular.
+- [ ] Comprobar que `git status` no tiene `.env` ni claves rastreadas.
+- [ ] Publicar entre 10:00–12:00 CET o 16:00–18:00 CET (máximo solape España + LATAM/US tech).

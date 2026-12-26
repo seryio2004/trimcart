@@ -75,6 +75,16 @@ describe('optimizer: ejemplos y restricciones', () => {
     const result = await optimize(f.snapshot, f.alternatives, constraints, f.options);
     expect(result.plans[0]!.selections.find(s => s.lineId === 'a')!.offer.productId).toBe(f.a.productId);
   });
+  it('el filtro UE incluye Irlanda sin excluir orígenes ajenos a la UE', async () => {
+    const f = setup();
+    f.alternatives.a[0]!.shipFrom = 'IE';
+    f.alternatives.b[0]!.shipFrom = 'CN';
+    expect((await first(f)).totalCents).toBe(1100);
+    const result = await optimize(f.snapshot, f.alternatives, { ...defaultConstraints, includeEuWarehouses: false }, f.options);
+    expect(result.plans[0]!.totalCents).toBe(1600);
+    expect(result.plans[0]!.selections.some(s => s.offer.shipFrom === 'CN')).toBe(true);
+    expect(result.evaluatedPlans.some(p => p.selections.some(s => s.offer.shipFrom === 'IE'))).toBe(false);
+  });
   it('membresía de precio solo se usa cuando es propia', async () => {
     const f = setup(); f.alternatives.a[0]!.conditions = ['amazon-prime'];
     const result = await optimize(f.snapshot, f.alternatives, { ...defaultConstraints, ownedMemberships: ['amazon-prime'] }, f.options);
@@ -183,6 +193,19 @@ describe('cotizaciones, contexto y grupos', () => {
     const result = await optimize(f.snapshot, f.offers, f.constraints, { ...f.options, quoteProviders });
     expect(calls.mock.calls.length).toBeLessThanOrEqual(5); expect(result.quoteRequests).toBe(calls.mock.calls.length);
     expect(result.plans[0]!.status).toBe('incomplete');
+  });
+  it.each([0, 5])('no usa un total provisional si la recotización no está disponible (presupuesto %d)', async maxQuoteRequests => {
+    const f = setup();
+    f.snapshot.lines = [f.a]; // Estimación local de 1000 céntimos.
+    const alternative = offer(f.a, 'alternativa', 1100, 'amazon-es');
+    const quote = vi.fn(async () => undefined);
+    const result = await optimize(f.snapshot, { a: [alternative] }, defaultConstraints, {
+      ...f.options, maxQuoteRequests, quoteProviders: [{ marketplaceId: 'aliexpress', quote }],
+    });
+    expect(quote).toHaveBeenCalledTimes(maxQuoteRequests === 0 ? 0 : 1);
+    expect(result.original.status).toBe('incomplete');
+    expect(result.original).not.toHaveProperty('totalCents');
+    expect(result.plans[0]).toMatchObject({ kind: 'single-external', totalCents: 1100 });
   });
   it('proveedor sintético reproduce §7.4 cuando se autoriza presupuesto suficiente', async () => {
     const f = syntheticFixture();

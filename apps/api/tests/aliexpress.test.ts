@@ -39,7 +39,8 @@ it('SINTÉTICO · sin configuración, demo, solo manual, presupuesto agotado o l
 it('SINTÉTICO · 429 suspende las consultas y no filtra respuestas',async () => {
   const request = vi.fn<typeof fetch>(async () => new Response('private',{status:429}));
   const provider = new AliCatalog(env,request);
-  for (let i=0;i<2;i++) expect(await provider.search(snapshot.lines[0]!,{remaining:1})).toEqual({status:'error',offers:[]});
+  expect(await provider.search(snapshot.lines[0]!,{remaining:1})).toEqual({status:'error',offers:[]});
+  expect(await provider.search(snapshot.lines[0]!,{remaining:1})).toEqual({status:'error',offers:[],skipped:'cooldown'});
   expect(request).toHaveBeenCalledTimes(1);
 });
 it('SINTÉTICO · pasarela oficial open-platform usa api-sg.aliexpress.com/sync con HMAC-SHA256', async () => {
@@ -120,4 +121,49 @@ it('SINTÉTICO · una respuesta de proveedor 405 no acredita una búsqueda corre
   const provider = new AliCatalog({ ...env, ALIEXPRESS_GATEWAY: 'open-platform' }, async () =>
     Response.json({ aliexpress_affiliate_product_query_response: { resp_result: { resp_code: 405 } } }));
   expect(await provider.search(snapshot.lines[0]!, { remaining: 1 })).toEqual({ status: 'error', offers: [] });
+});
+
+it('SINTÉTICO · prioriza una línea sin reordenar la cesta ni superar cinco búsquedas', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env, request);
+  const lines = Array.from({ length: 7 }, (_, i) => ({
+    ...snapshot.lines[0]!, lineId: String(i), productId: String(i), gtin: '', mpn: 'Z' + i, locked: i === 1,
+  }));
+  const result = await analyze({ snapshot: { ...snapshot, lines }, demo: false, priorityLineId: '6' }, undefined, provider);
+  expect(request).toHaveBeenCalledTimes(5);
+  expect((request.mock.calls[0]![1]!.body as URLSearchParams).get('keywords')).toContain('Z6');
+  expect(result.skippedAliLines).toEqual(['5']);
+  expect(result.snapshot.lines.map(l => l.lineId)).toEqual(lines.map(l => l.lineId));
+});
+
+it('SINTÉTICO · distingue error real, cooldown y no consultada por línea sin relajar el circuito', async () => {
+  const request = vi.fn<typeof fetch>(async () =>
+    Response.json({ aliexpress_affiliate_product_query_response: { resp_result: { resp_code: 405 } } }));
+  const provider = new AliCatalog({ ...env, ALIEXPRESS_GATEWAY: 'open-platform' }, request);
+  const a = snapshot.lines[0]!;
+  const lines = [a, { ...a, lineId: 'l2', title: 'Otro modelo', mpn: 'OTHER' },
+    { ...a, lineId: 'l3', locked: true }];
+  const data = await analyze({ snapshot: { ...snapshot, lines }, demo: false }, undefined, provider);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(data.aliQueries).toEqual({ l1: { status: 'error', attempted: true },
+    l2: { status: 'not-queried', attempted: false, skipped: 'cooldown' },
+    l3: { status: 'not-queried', attempted: false } });
+  expect(data.result.original.coverage.aliexpress).toBe('error');
+  expect(Object.values(data.offersByLine).flat()).toEqual([]);
+  const again = await analyze({snapshot,demo:false}, undefined, provider);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(again.aliQueries.l1).toEqual({status:'not-queried',attempted:false,skipped:'cooldown'});
+  expect(again.label).not.toContain('AliExpress API');
+});
+
+it('SINTÉTICO · conserva cinco consultas como máximo y marca la última omitida', async () => {
+  const request = vi.fn<typeof fetch>(async () => response());
+  const provider = new AliCatalog(env, request);
+  const lines = Array.from({length:6}, (_, i) => ({...snapshot.lines[0]!, lineId:'budget-' + i}));
+  const data = await analyze({snapshot:{...snapshot,lines},demo:false}, undefined, provider);
+  expect(request).toHaveBeenCalledTimes(5);
+  expect(data.aliQueries['budget-0']).toEqual({status:'ok',attempted:true});
+  expect(data.aliQueries['budget-5']).toEqual({status:'not-queried',attempted:false,skipped:'budget'});
+  expect(data.result.original.coverage.aliexpress).toBe('error');
+  expect(data.offersByLine['budget-5']).toEqual([]);
 });

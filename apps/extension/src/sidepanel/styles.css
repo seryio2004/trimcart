@@ -292,3 +292,10 @@ legend { padding: 0; margin-bottom: 6px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.review { margin-top: 12px; padding: 10px 12px 0; border-radius: var(--radius); background: var(--tint); }
+.review > small { margin-bottom: 6px; overflow-wrap: anywhere; }
+.review .inputs { margin-top: 0; }
+.review details { border: 0; }
+.cart-total { margin-top: 10px; }
+.cart-total summary, .review summary { color: var(--accent); }

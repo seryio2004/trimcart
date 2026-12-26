@@ -1,3 +1,4 @@
+import { totalContext } from '../src/manual-total';
 import { describe, expect, it } from 'vitest';
 import { allowedOrigin, analyze as analyzeWithProvider, compareProduct as compareWithProvider, findOffers, parseLine } from '../src/app';
 import { DEMO_LINES, demoSnapshot } from '../src/catalog';
@@ -138,6 +139,41 @@ describe('API de demostración (SINTÉTICO)', () => {
     expect(res.result.original.coverage['pccomponentes']).toBe('manual');
   });
 
+  it.each([
+    ['https://www.amazon.es/dp/B000000000', 'amazon-es'],
+    ['https://www.ebay.es/itm/123', 'ebay-es'],
+    ['https://www.pccomponentes.com/ejemplo', 'pccomponentes'],
+    ['https://es.aliexpress.com/item/123.html', 'aliexpress'],
+    ['https://www.tienda.example/ficha', 'tienda.example'],
+  ])('compareProduct conserva la tienda de la referencia %s (SINTÉTICO)', async (url, marketplaceId) => {
+    const res = await compareProduct({ demo: false, product: {
+      title: 'SINTÉTICO Z', url: url + '?tracking=eliminar', unitPriceCents: 500, shippingCents: 100,
+    } });
+    expect(res.line).toMatchObject({ marketplaceId, url });
+    expect(res.cheapest).toMatchObject({ totalCents: 600, offer: { marketplaceId, url } });
+  });
+
+  it('un precio de partida sin enlace no se atribuye a AliExpress (SINTÉTICO)', async () => {
+    const res = await compareProduct({ demo: false, product: {
+      title: 'SINTÉTICO Z', unitPriceCents: 500, shippingCents: 0,
+    } });
+    expect(res.cheapest).toMatchObject({ totalCents: 500, offer: { marketplaceId: 'reference', url: 'https://example.invalid/referencia' } });
+  });
+
+  it('conserva una tienda indicada explícitamente por el cliente (SINTÉTICO)', async () => {
+    const product = { title: 'SINTÉTICO Z', marketplaceId: 'amazon-es', unitPriceCents: 500, shippingCents: 0 };
+    const res = await compareProduct({ demo: false, product });
+    expect(res.cheapest).toMatchObject({ totalCents: 500, offer: { marketplaceId: 'amazon-es' } });
+  });
+
+  it('activar el catálogo de demo no rellena los portes de una referencia manual', async () => {
+    const product = { title: 'SINTÉTICO Z', marketplaceId: 'amazon-es', url: 'https://www.amazon.es/dp/B000000000', unitPriceCents: 500 };
+    const { cheapest, result } = await compareProduct({ demo: true, product });
+    expect(cheapest).toBeNull();
+    expect(result.original.status).toBe('incomplete');
+    expect(result.original.totalCents).toBeUndefined();
+  });
+
   it('compareProduct no inventa un total barato si faltan precio o envío', async () => {
     const res = await compareProduct({
       product: { title: 'Producto único sin catálogo' },
@@ -162,4 +198,54 @@ it('SINTÉTICO · valida selección, costes y datos de todas las líneas antes d
   const snapshot = { lines: [{ ...DEMO_LINES[0], shippingCents: 0, importDutyNotice: true }] };
   expect((await analyze({ snapshot, demo: false })).result.original.totalCents).toBeUndefined();
   await expect(analyze({ snapshot, demo: 'false' })).rejects.toThrow();
+});
+
+describe('SINTÉTICO · confirmación de originales en el carrito', () => {
+  const identity = { title: 'SINTÉTICO Z', brand: 'MarcaZ', mpn: 'Z1', packSize: 1, condition: 'new', variant: { sku: 'azul' } };
+  const line = { ...identity, marketplaceId: 'aliexpress', sellerId: '42', quantity: 1, selected: true, locked: false,
+    lineId: 'a', productId: '123', unitPriceCents: 1000, url: 'https://es.aliexpress.com/item/123.html' };
+  const alternative = { ...identity, marketplaceId: 'amazon-es', lineId: 'a', url: 'https://example.org/z', unitPriceCents: 700, shippingCents: 0 };
+  const snapshot = { fingerprint: 'SINTETICO', market: 'ES-peninsula', capturedAt: new Date(Date.now() - 3_600_000).toISOString(),
+    lines: [line, { ...line, lineId: 'b', productId: '456', unitPriceCents: 300, quantity: 2, importDutyNotice: true }] };
+
+  it('el total con cupón y recargos solo cubre la selección completa y no convierte un plan mixto en comparable', async () => {
+    const manualTotal = { context: totalContext(snapshot), observedAt: new Date().toISOString(), totalCents: 1499 };
+    const { result } = await analyze({ snapshot, demo: false, manualTotal, customOffers: [alternative] });
+    expect(result.original).toMatchObject({ status: 'estimated', totalCents: 1499 });
+    expect(result.original.quotes).toHaveLength(1);
+    expect(result.evaluatedPlans.find(p => p.kind === 'mixed')?.status).toBe('incomplete');
+    const changed = { ...snapshot, lines: [{ ...line, quantity: 2 }, snapshot.lines[1]] };
+    await expect(analyze({ snapshot: changed, demo: false, manualTotal })).rejects.toThrow();
+    for (const patch of [{ totalCents: -1 }, { totalCents: 1.5 }, { observedAt: snapshot.capturedAt },
+      { observedAt: new Date(Date.now() + 60_000).toISOString() }]) {
+      await expect(analyze({ snapshot, demo: false, manualTotal: { ...manualTotal, ...patch } })).rejects.toThrow();
+    }
+  });
+
+  it('mantiene vendedor, packs, cantidades y portes independientes sin aplicar el coste a la alternativa', async () => {
+    const basket = { ...snapshot, lines: [{ ...line, shippingCents: 100 }, { ...line, productId: '456', lineId: 'b', quantity: 2, shippingCents: 75 }] };
+    const res = await analyze({ snapshot: basket, demo: false, customOffers: [alternative] });
+    expect(res.snapshot.lines.map(l => l.sellerId)).toEqual(['42', '42']);
+    expect(res.result.original.totalCents).toBe(3175);
+    expect(res.result.plans[0]?.totalCents).toBe(2775);
+    for (const patch of [{ packSize: 2 }, { variant: { sku: 'rojo' } }, { condition: 'used' }]) {
+      const bad = await analyze({ snapshot: basket, demo: false, customOffers: [{ ...alternative, ...patch }] });
+      expect(bad.offersByLine.a?.[0]?.match).toBe('rejected');
+      expect(bad.result.plans[0]?.totalCents).toBe(3175);
+    }
+  });
+  it('el total final de la alternativa sustituye el desglose solo para la cantidad indicada', async () => {
+    const basket = { ...snapshot, lines: [{ ...line, quantity: 2, shippingCents: 0 }] };
+    const { shippingCents: _remove, ...offer } = alternative;
+    const finalOrder = { totalCents: 1395, quantity: 2, observedAt: new Date().toISOString() };
+    const compare = (extra: object) => analyze({ snapshot: basket, demo: false, customOffers: [{ ...offer, ...extra }] });
+    const data = await compare({ finalOrder });
+    expect(data.result.original.totalCents).toBe(2000);
+    expect(data.result.plans[0]).toMatchObject({ totalCents: 1395, status: 'estimated' });
+    expect(data.result.plans[0]?.quotes[0]?.shippingCents).toBeUndefined();
+    await expect(compare({ finalOrder, shippingCents: 0 })).rejects.toThrow();
+    await expect(compare({ finalOrder: { ...finalOrder, quantity: 1 } })).rejects.toThrow();
+    await expect(compare({ finalOrder: { ...finalOrder, observedAt: snapshot.capturedAt } })).rejects.toThrow();
+  });
+
 });

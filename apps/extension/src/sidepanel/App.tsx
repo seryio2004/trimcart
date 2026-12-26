@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CartLine, CartSnapshot, MarketplaceId, PlanSelection, PurchasePlan } from '@cp/core';
+import { sumOrderTotals, type CartLine, type CartSnapshot, type MarketplaceId, type PlanSelection, type PurchasePlan } from '@cp/core';
 import { api, ApiError, type ManualOffer, type AnalyzeResponse } from './api';
 import { COVERAGE_LABELS, KIND_LABELS, STATUS_LABELS, money, shippingLabel, shortDate, signedMoney, storeName, time } from './format';
 import { activeApi, clearSettings, DEFAULT_SETTINGS, isLocalApi, loadSettings, saveSettings, type Settings } from './storage';
 import { winningCart, productLink } from '../../../api/src/winners';
 import { Product, Manual, OfferGroups } from './Product';
+import { OriginalReview, CartTotal, reviewedCart, type Reviews } from './CartReview';
+import { TOTAL_TTL_MS, type ManualTotal } from '../../../api/src/manual-total';
+import type { ProductDetails } from './Fields';
 import { Icon } from './Icon';
 import type { CapturedCartLine, CaptureResponse } from '../shared/messages';
 
@@ -46,7 +49,12 @@ function useSettings() {
 export function App() {
   const { settings, loaded, update } = useSettings();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
-  const [snapshot, setSnapshot] = useState<CartSnapshot>();
+  const [capture, setCapture] = useState<CartSnapshot>();
+  const [reviews, setReviews] = useState<Reviews>(new Map());
+  const [manualTotal, setManualTotal] = useState<ManualTotal>();
+  const [priority, setPriority] = useState<string>();
+  const [expiryNote, setExpiryNote] = useState(false);
+  const snapshot = useMemo(() => capture && reviewedCart(capture, reviews), [capture, reviews]);
   const [source, setSource] = useState<'fixture' | 'aliexpress' | 'demo'>();
   const [manual, setManual] = useState<ManualOffer[]>([]);
   const [locked, setLocked] = useState<string[]>([]);
@@ -57,6 +65,37 @@ export function App() {
   const [online, setOnline] = useState<boolean>();
   const request = useRef(0);
   const base = activeApi(settings);
+
+  useEffect(() => {
+    const expiry = Math.min(...manual.flatMap(o => o.finalOrder ? [Date.parse(o.finalOrder.observedAt) + TOTAL_TTL_MS] : []));
+    if (!Number.isFinite(expiry)) return;
+    const timeout = setTimeout(() => {
+      const now = Date.now();
+      setExpiryNote(true);
+      setManual(current => current.map(offer => {
+        if (!offer.finalOrder || Date.parse(offer.finalOrder.observedAt) + TOTAL_TTL_MS > now) return offer;
+        const { finalOrder: _expired, ...pending } = offer;
+        return pending;
+      }));
+    }, expiry - Date.now());
+    return () => clearTimeout(timeout);
+  }, [manual]);
+
+  function review(id: string, next?: ProductDetails) {
+    const updated = new Map(reviews);
+    if (next) updated.set(id, next);
+    else updated.delete(id);
+    setReviews(updated);
+    setManualTotal(undefined);
+  }
+  useEffect(() => {
+    if (!manualTotal) return;
+    const timeout = setTimeout(() => {
+      setExpiryNote(true);
+      setManualTotal(undefined);
+    }, Date.parse(manualTotal.observedAt) + TOTAL_TTL_MS - Date.now());
+    return () => clearTimeout(timeout);
+  }, [manualTotal]);
 
   useEffect(() => {
     setOnline(undefined);
@@ -70,7 +109,7 @@ export function App() {
     const id = ++request.current;
     setPhase({ kind: 'analyzing' });
     try {
-      const response = await api.analyze(activeApi(s), snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress');
+      const response = await api.analyze(activeApi(s), snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress', reviews, manualTotal, priority);
       if (id !== request.current) return;
       setData(response);
       setSelectedPlanId(response.result.plans[0]?.id);
@@ -85,12 +124,13 @@ export function App() {
         title: offline ? 'El servidor local no responde' : 'No se ha podido analizar el carrito',
         body: offline ? 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' : (error as Error).message });
     }
-  }, [manual, source]);
+  }, [manual, source, reviews, manualTotal, priority]);
 
   // Al cambiar restricciones o bloqueos, se vuelve a analizar el mismo carrito (sin releer la página).
   useEffect(() => {
     if (!snapshot || !loaded) return;
     request.current++;
+    setData(undefined);
     setPhase({ kind: 'analyzing' });
     const t = setTimeout(() => void analyze(snapshot, locked, settings), 250);
     return () => clearTimeout(t);
@@ -99,15 +139,16 @@ export function App() {
   const start = (snap: CartSnapshot, from: typeof source) => {
     setPhase({ kind: 'analyzing' });
     setManual([]); setLocked([]); setData(undefined);
+    setReviews(new Map()); setManualTotal(undefined); setPriority(undefined); setExpiryNote(false);
     setView(snap.lines.some(line => line.selected) ? 'plans' : 'products');
-    setSource(from); setSnapshot(snap);
+    setSource(from); setCapture(snap);
   };
 
   const captureFromTab = async () => {
     setSingle(false);
     window.scrollTo(0, 0);
     const captureId = ++request.current;
-    setSnapshot(undefined); setData(undefined);
+    setCapture(undefined); setData(undefined); setReviews(new Map()); setManualTotal(undefined); setManual([]);
     setPhase({ kind: 'capturing' });
     try {
       const response = await chrome.runtime.sendMessage<{ type: 'capture-cart' }, CaptureResponse>({ type: 'capture-cart' });
@@ -226,6 +267,11 @@ export function App() {
         </div>
         {snapshot && <>
           <CartAudit snapshot={snapshot} source={source} />
+          {source === 'aliexpress' && selectedCount > 0 && <CartTotal key={snapshot.capturedAt}
+            snapshot={snapshot} value={manualTotal} change={setManualTotal} />}
+          {expiryNote && <p className="warn" role="status">Caducó un total manual. Comprueba los importes antes de usar la comparación. <button className="link" onClick={() => setExpiryNote(false)}>Entendido</button></p>}
+          {!!data?.skippedAliLines?.length && <p className="warn">AliExpress ha alcanzado el límite de cinco consultas.
+            Artículos sin consultar: {data.skippedAliLines.length}. Puedes priorizarlos en Productos.</p>}
           {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
             {base && data.offline ? 'Sin servidor local. ' : ''}
             <button type="button" className="link" onClick={() => {
@@ -261,7 +307,8 @@ export function App() {
             {data && selectedCount !== 0 && <Plans data={data} selectedId={selectedPlanId} onSelect={setSelectedPlanId} />}
           </div>
           <div id="panel-products" role="tabpanel" aria-labelledby="tab-products" hidden={view !== 'products'}>
-            {view === 'products' && <Products manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
+            {view === 'products' && <Products review={source === 'aliexpress' ? review : undefined} reviews={reviews}
+              priority={priority} prioritize={setPriority} manual={manual} setManual={setManual} snapshot={snapshot} data={data} planId={selectedPlanId} locked={locked}
               onToggleLock={id => setLocked(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))} />}
           </div>
           <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden={view !== 'settings'}>
@@ -426,6 +473,12 @@ function Plans({ data, selectedId, onSelect }: { data: AnalyzeResponse; selected
   );
 }
 
+function lineAmount(s: PlanSelection) {
+  if ('finalTotalCents' in s.offer && typeof s.offer.finalTotalCents === 'number')
+    return money(s.offer.finalTotalCents) + ' (total manual)';
+  return money(s.offer.unitPriceCents === undefined ? undefined : s.offer.unitPriceCents * s.quantity);
+}
+
 function planToMarkdown(plan: PurchasePlan, label?: string): string {
   const lines: string[] = [
     `# TrimCart — Plan recomendado`,
@@ -438,7 +491,7 @@ function planToMarkdown(plan: PurchasePlan, label?: string): string {
   for (const [store, selections] of byStore) {
     lines.push(`## ${storeName(store)}`);
     for (const s of selections) {
-      const price = s.offer.unitPriceCents !== undefined ? money(s.offer.unitPriceCents * s.quantity) : 'sin precio';
+      const price = lineAmount(s);
       const link = productLink(s.offer.url);
       const description = [s.offer.title, ...Object.values(s.offer.variant)].join(' · ');
       lines.push(`- ${s.quantity}× ${description} — ${price}` + (link ? ' (' + link + ')' : ''));
@@ -473,14 +526,17 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
       {plan.status === 'incomplete' && <p className="warn">Faltan costes por confirmar: este plan no se puede comparar todavía.</p>}
       {[...byStore].map(([store, selections]) => {
         const quotes = plan.quotes.filter(q => q.marketplaceId === store);
-        const shipping = !quotes.length ? undefined : quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0);
-        const total = quotes.length ? quotes.reduce((sum, q) => sum + q.totalCents, 0) : undefined;
+        // Una cotización parcial no acredita ni el total ni los portes de la tienda.
+        const complete = plan.status !== 'incomplete';
+        const shipping = complete && quotes.length ? quotes.reduce<number | undefined>((sum, q) => (sum === undefined || q.shippingCents === undefined ? undefined : sum + q.shippingCents), 0) : undefined;
+        const total = complete ? sumOrderTotals(quotes) : undefined;
         return (
           <div className={store === 'ebay-es' ? 'store ebay' : 'store'} key={store}>
             <div className="store-head">
               <strong>{storeName(store)}</strong>
-              <strong>{money(total)}</strong>
-              <small>Envío {shippingLabel(shipping)}{quotes.length > 0 && ` · ${quotes.length} ${quotes.length === 1 ? 'pedido' : 'pedidos'}`}</small>
+              <strong>{total === undefined ? 'Total pendiente' : money(total)}</strong>
+              {complete && quotes.some(q => q.orderGroupId === 'manual-cart') ? <small>Total manual · grupos desconocidos</small> :
+              <small>{shipping === undefined && total !== undefined ? 'Envío sin desglose' : 'Envío ' + shippingLabel(shipping)}{complete && quotes.length > 0 && ` · ${quotes.length} ${quotes.length === 1 ? 'pedido' : 'pedidos'}`}</small>}
             </div>
             <ul>
               {selections.map(s => {
@@ -490,7 +546,7 @@ function ShoppingList({ plan, snapshot, label }: { plan: PurchasePlan; snapshot:
                   <li key={s.lineId}>
                     <span className={`tag ${keep ? 'keep' : 'swap'}`}>{keep ? 'Mantener' : store === 'aliexpress' ? 'Cambiar vendedor' : 'Comprar aquí'}</span>
                     <span className="item">{s.quantity} × {s.offer.title}</span>
-                    <span className="price">{money(s.offer.unitPriceCents === undefined ? undefined : s.offer.unitPriceCents * s.quantity)}</span>
+                    <span className="price">{lineAmount(s)}</span>
                     <small className="open">{['source' in s.offer ? String(s.offer.source) : 'Original', ...Object.values(s.offer.variant)].join(' · ')}</small>
                     {!keep && productLink(s.offer.url) && <a className="open" href={productLink(s.offer.url)} target="_blank" rel="noreferrer">Abrir oferta</a>}
                   </li>
@@ -540,7 +596,10 @@ function Comparison({ data }: { data: AnalyzeResponse }) {
   );
 }
 
-function Products({ manual, setManual, snapshot, data, planId, locked, onToggleLock }: { manual: ManualOffer[]; setManual: (v: ManualOffer[]) => void; snapshot: CartSnapshot; data: AnalyzeResponse | undefined; planId: string | undefined; locked: string[]; onToggleLock: (id: string) => void }) {
+function Products({ manual, setManual, snapshot, data, planId, locked, onToggleLock, review, reviews, priority, prioritize }: {
+  review: ((id: string, next?: ProductDetails) => void) | undefined; reviews: Reviews;
+  priority: string | undefined; prioritize: (id?: string) => void;
+  manual: ManualOffer[]; setManual: (v: ManualOffer[]) => void; snapshot: CartSnapshot; data: AnalyzeResponse | undefined; planId: string | undefined; locked: string[]; onToggleLock: (id: string) => void }) {
   const plan = data?.result.evaluatedPlans.find(p => p.id === planId) ?? data?.result.plans[0];
   return (
     <section className="stack">
@@ -567,8 +626,13 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
             </div>
             {extra.importDutyNotice && <p className="warn"><Icon name="alert" />Aviso de importación. Comprueba el país de envío y los recargos en la tienda.</p>}
             {!line.selected ? <p className="reco keep">Producto sin seleccionar. Se excluye del cálculo.</p> :
-              swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
+              swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {chosen && 'finalTotalCents' in swap ? lineAmount(chosen) : money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
+            {line.selected && review && <OriginalReview line={line} saved={reviews.get(line.lineId)} change={next => review(line.lineId, next)} />}
+            {data?.skippedAliLines?.includes(line.lineId) && <button className="link" onClick={() => prioritize(line.lineId)}>
+              Sin consultar en AliExpress · Buscar primero
+            </button>}
+            {priority === line.lineId && <button className="link" onClick={() => prioritize()}>Quitar prioridad de búsqueda</button>}
             <p className="search-links">
               <span>Buscar alternativa · Confirma el origen en cada ficha</span>
               <a href={`https://es.aliexpress.com/wholesale?SearchText=${q}&shipFromCountry=ES&SortType=price_asc`} target="_blank" rel="noreferrer">AliExpress desde España<Icon name="external" /></a>
@@ -578,7 +642,7 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               <a href={`https://www.pccomponentes.com/buscar/?query=${q}`} target="_blank" rel="noreferrer">PcComponentes<Icon name="external" /></a>
             </p>
             <label className="check"><input type="checkbox" checked={isLocked} onChange={() => onToggleLock(line.lineId)} /> No cambiar este producto</label>
-            <Manual offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
+            <Manual {...(review ? { quantity: line.quantity } : {})} catalog={offers} expected={line.variant} offers={manual.filter(o => o.lineId === line.lineId)} change={next =>
               setManual([...manual.filter(o => o.lineId !== line.lineId), ...next.map(o => ({ ...o, lineId: line.lineId }))])} />
             {offers.length > 0 && <details>
               <summary>{offers.length} {offers.length === 1 ? 'oferta encontrada' : 'ofertas encontradas'}</summary>

@@ -88,6 +88,27 @@ test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) 
   await expect(page.getByRole('note')).toBeVisible();
 });
 
+test('un presupuesto parcial no se muestra como total de la tienda', async ({ page }) => {
+  // Escenario SINTÉTICO: dos vendedores en la misma tienda, solo uno con portes confirmados.
+  const snapshot = { lines: [
+    { lineId: '1', productId: '1', marketplaceId: 'aliexpress', title: 'SINTÉTICO A',
+      unitPriceCents: 1000, shippingCents: 0, quantity: 1, url: 'https://example.invalid/a' },
+    { lineId: '2', productId: '2', marketplaceId: 'aliexpress', title: 'SINTÉTICO B',
+      unitPriceCents: 2000, quantity: 1, url: 'https://example.invalid/b' },
+  ] };
+  const response = await page.request.post(apiBase + '/api/analyze', { data: { demo: false, snapshot } });
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  expect(data.result.original.status).toBe('incomplete');
+  expect(data.result.original.quotes).toHaveLength(1);
+  await page.route(apiBase + '/api/analyze', route => route.fulfill({ json: data }));
+  await page.goto(panelUrl);
+  const store = page.locator('.store-head').filter({ hasText: 'AliExpress' });
+  await expect(store).toContainText('Total pendiente');
+  await expect(store).not.toContainText('10,00');
+  await expect(store).not.toContainText('Envío gratis');
+});
+
 test('sin servidor compara y recupera la API en la próxima búsqueda', async ({ page }) => {
   await page.route(apiBase + '/**', route => route.abort());
   await page.goto(panelUrl);
@@ -128,9 +149,54 @@ test('oferta manual solo gana con evidencia y costes completos', async ({ page }
   await manual.getByLabel(/Envío total/).fill('1');
   await manual.getByText('Guardar y recalcular').click();
   await expect(product.locator('.winner')).toContainText('9,99');
+  await expect(product.locator('.winner')).toContainText('example.org');
   await expect(product.getByText('Abrir opción')).toHaveAttribute('href','https://example.org/z');
   await manual.getByText('Quitar').click();
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+});
+
+test('una ficha de origen Amazon.es no se atribuye a AliExpress', async ({ page }) => {
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('https://www.amazon.es/dp/B000000000?tracking=remove');
+  await product.getByLabel('Nombre o modelo (no leemos la ficha)').fill('SINTÉTICO Z');
+  await product.getByText(/Identificación, variante/).click();
+  const referenceForm = product.locator(':scope > form');
+  await referenceForm.getByLabel(/Precio unitario/).fill('5');
+  await product.getByLabel(/Catálogo SINTÉTICO/).check();
+  const search = product.getByRole('button', { name: 'Buscar opción más barata' });
+  await search.click();
+  await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+  await referenceForm.getByLabel(/Envío total/).fill('1');
+  await search.click();
+  await expect(product.locator('.winner')).toContainText('Amazon.es');
+  await expect(product.locator('.winner')).toContainText('6,00');
+  await expect(product.getByText('Abrir opción')).toHaveAttribute('href', 'https://www.amazon.es/dp/B000000000');
+});
+
+test('URL individual necesita una referencia, la oferta manual detecta la tienda y rechaza variantes contradictorias', async ({ page }) => {
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('https://www.pccomponentes.com/sensor-demo');
+  await product.getByRole('button', { name: 'Buscar opción más barata' }).click();
+  await expect(product.locator('.winner')).toHaveCount(0);
+  await expect(product.getByLabel(/Nombre o modelo/)).toBeFocused();
+  await product.getByLabel(/Nombre o modelo/).fill('Sensor de prueba');
+  await product.getByText('Añadir oferta manual').click();
+  const manual = product.locator('.manual');
+  await manual.getByLabel('URL de la oferta').fill('https://www.ebay.es/itm/1234567890');
+  await manual.getByLabel('Título del anuncio').fill('Sensor de prueba');
+  await manual.getByLabel('Tienda').selectOption('amazon-es');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.getByText(/La tienda seleccionada no coincide/)).toBeVisible();
+  await manual.getByLabel('Tienda').selectOption('');
+  await manual.getByLabel('Variante').fill('voltaje=3 V;voltage=5 V');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.getByText('La variante contiene datos contradictorios. Revisa las opciones.')).toBeVisible();
+  await expect(manual.locator('.saved')).toHaveCount(0);
+  await manual.getByLabel('Variante').fill('voltaje=5 V;voltage=5000 mV');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.locator('.saved')).toContainText('eBay.es');
 });
 
 test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
@@ -153,7 +219,8 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     const before = await total.innerText();
     await page.getByRole('tab', { name: /Productos/ }).click();
     const manual = page.locator('.line .manual').first();
-    await manual.locator('summary').click();
+    await manual.locator(':scope > summary').click();
+    await manual.getByLabel('Tienda').selectOption('amazon-es');
     await manual.getByLabel('URL de la oferta').fill('https://example.invalid/test');
     await manual.getByLabel('Título del anuncio').fill('Placa ESP32-DevKitC V4');
     await manual.getByLabel('Marca').fill('Espressif');
@@ -288,10 +355,10 @@ test('SINTÉTICO · captureAliExpressCart lee DOM real de AliExpress ES e ignora
   expect(result.lines[1]!.unitPriceCents).toBeUndefined();
 });
 
-test('SINTÉTICO · captureProductOffer extrae JSON-LD EUR y descarta USD', async ({ page }) => {
-  await page.route('https://www.pccomponentes.com/sensor-bme280*', route => route.fulfill({
-    contentType: 'text/html; charset=utf-8',
-    body: `<!doctype html><html><head>
+test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {
+  await page.route('https://www.pccomponentes.com/sensor-bme280*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('caso');
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html><head>
       <script type="application/ld+json">${JSON.stringify({
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -302,27 +369,142 @@ test('SINTÉTICO · captureProductOffer extrae JSON-LD EUR y descarta USD', asyn
         offers: {
           '@type': 'Offer',
           price: '3.80',
-          priceCurrency: 'EUR',
+          priceCurrency: kind === 'USD' ? 'USD' : 'EUR',
           itemCondition: 'https://schema.org/NewCondition',
-          shippingDetails: { shippingRate: { value: '0', currency: 'EUR' } },
+          shippingDetails: { shippingRate: { value: '0', currency: kind === 'USD' ? 'USD' : 'EUR' },
+            ...(kind === 'ES' ? { shippingDestination: { addressCountry: 'ES' } } : {}) },
         },
       })}</script>
-    </head><body><h1>Sensor BME280</h1></body></html>`,
-  }));
-  await page.goto('https://www.pccomponentes.com/sensor-bme280?tracking=drop');
-  const res = await page.evaluate(captureProductOffer);
-  expect(res).toEqual({
-    kind: 'ok',
-    offer: {
-      marketplaceId: 'pccomponentes',
-      title: 'Sensor BME280 I2C 3.3V',
-      url: 'https://www.pccomponentes.com/sensor-bme280',
-      unitPriceCents: 380,
-      shippingCents: 0,
-      brand: 'Bosch',
-      mpn: 'BME280',
-      gtin: '4012345678901',
-      condition: 'new',
-    },
+    </head><body><h1>Sensor BME280</h1></body></html>` });
   });
+  for (const kind of ['ES', 'sin-destino', 'USD']) {
+    await page.goto('https://www.pccomponentes.com/sensor-bme280?caso=' + kind);
+    expect(await page.evaluate(captureProductOffer)).toEqual({
+      kind: 'ok',
+      offer: {
+        marketplaceId: 'pccomponentes',
+        title: 'Sensor BME280 I2C 3.3V',
+        url: 'https://www.pccomponentes.com/sensor-bme280',
+        ...(kind !== 'USD' ? { unitPriceCents: 380 } : {}),
+        ...(kind === 'ES' ? { shippingCents: 0 } : {}),
+        brand: 'Bosch',
+        mpn: 'BME280',
+        gtin: '4012345678901',
+        condition: 'new',
+      },
+    });
+  }
+});
+
+for (const connected of [false, true]) {
+  test('SINTÉTICO · cesta AliExpress 10 € → 7 €, cupón y restauración ' + (connected ? 'con API' : 'local'), async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    if (!connected) await page.clock.install();
+    await page.addInitScript(enabled => {
+      if (!enabled) localStorage.removeItem('settings.v1');
+      Object.assign(window, { chrome: {
+        windows: { getCurrent: async () => ({ id: 5 }) },
+        storage: { session: { get: async () => ({}), onChanged: { addListener() {}, removeListener() {} } } },
+        runtime: { id: 'SINTETICO', sendMessage: async () => ({ ok: true, source: 'aliexpress', snapshot: {
+          fingerprint: 'SINTETICO', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
+          lines: [{ lineId: 'a', productId: '123', sellerId: '456', marketplaceId: 'aliexpress',
+            title: 'SINTÉTICO Z', unitPriceCents: 1000, shippingCents: 0, quantity: 1, variant: { sku: 'azul' },
+            selected: true, locked: false, url: 'https://es.aliexpress.com/item/123.html' }],
+        } }) },
+      } });
+    }, connected);
+    await page.goto(panelUrl.split('?')[0]!);
+    await page.getByRole('button', { name: 'Optimizar cesta' }).click();
+    const summary = page.locator('.summary');
+    await expect(summary).toContainText('Faltan costes');
+    await expect(page.locator('.pill')).toHaveText(connected ? 'Conectado' : 'Solo navegador');
+    await page.getByRole('tab', { name: /Productos/ }).click();
+    const original = page.locator('.original-review');
+    const manual = page.locator('.line .manual');
+    await original.locator('summary').click();
+    await expect(original.getByLabel(/Precio unitario/)).toHaveValue('10,00');
+    await expect(original.getByLabel(/Envío total/)).toHaveValue('');
+    for (const form of [original, manual]) {
+      if (form === manual) {
+        await manual.locator(':scope > summary').click();
+        await manual.getByLabel('Tienda').selectOption('amazon-es');
+        await manual.getByLabel('URL de la oferta').fill('https://example.org/z');
+        await manual.getByLabel('Título del anuncio').fill('SINTÉTICO Z');
+        await manual.getByLabel('Variante').fill('sku=azul');
+        await manual.getByLabel(/Precio unitario/).fill('7');
+      }
+      await form.getByLabel('Marca').fill('MarcaZ');
+      await form.getByLabel('Modelo / MPN').fill('Z1');
+      await form.getByLabel('Unidades por pack').fill('1');
+      await form.getByLabel('Estado').selectOption('new');
+      await form.getByLabel(/Envío total/).fill('0');
+      await form.getByRole('button', { name: /Guardar/ }).click();
+    }
+    await expect(summary.locator('.savings')).toContainText('3,00');
+    await expect(summary.locator('.savings')).toContainText('30 %');
+    await expect(page.locator('.reco')).toContainText('Amazon.es');
+    await page.locator('.cart-total summary').click();
+    await page.getByLabel('Total final en AliExpress').fill('8,25');
+    await page.getByText('Confirmar total y recalcular').click();
+    await expect(summary.locator('.savings')).toContainText('1,25');
+    await expect(page.locator('.cart-total summary')).toContainText('8,25');
+    await manual.getByRole('button', { name: 'Quitar', exact: true }).click();
+    await manual.getByLabel('URL de la oferta').fill('https://example.org/z');
+    await manual.getByLabel('Título del anuncio').fill('SINTÉTICO Z');
+    await manual.getByLabel('Marca').fill('MarcaZ');
+    await manual.getByLabel('Modelo / MPN').fill('Z1');
+    await manual.getByLabel('Unidades por pack').fill('1');
+    await manual.getByLabel('Estado').selectOption('new');
+    await manual.getByLabel('Variante').fill('sku=azul');
+    await manual.getByLabel(/Precio unitario/).fill('7');
+    await manual.getByText(/Hay cupones/).click();
+    await manual.getByLabel(/Total final de la oferta/).fill('6,50');
+    await manual.getByText('Guardar y recalcular').click();
+    await expect(summary.locator('.savings')).toContainText('1,75');
+    if (!connected) {
+      await page.clock.fastForward(16 * 60_000);
+      await expect(page.locator('.cart-total summary')).toContainText('Confirmar total');
+      await expect(summary).toContainText('Sin ahorro');
+      await expect(manual.locator('.saved')).not.toContainText('Total');
+    }
+    await original.locator('summary').click();
+    await original.getByLabel('Otros atributos').fill('SKU=rojo');
+    await original.getByText('Guardar original y recalcular').click();
+    await expect(original.getByRole('alert')).toContainText('se conservan');
+    await original.getByText('Restaurar datos capturados').click();
+    await expect(summary).toContainText('Faltan costes');
+    await expect(page.locator('.cart-total summary')).toContainText('Confirmar total');
+    await expect(page.locator('.line')).toContainText('Pack sin confirmar');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test('SINTÉTICO · al revisar un anuncio se usa la ficha directa sin asumir portes ni equivalencia', async ({ page }) => {
+  await page.route(apiBase + '/api/compare-product', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.offers = [{
+      title: 'SINTÉTICO Z', marketplaceId: 'aliexpress', productId: '123', unitPriceCents: 720, shippingCents: 0,
+      variant: {}, match: 'uncertain', evidence: 'explicit', retrievedAt: new Date().toISOString(),
+      source: 'AliExpress API · catálogo', url: 'https://s.click.aliexpress.com/e/_SINTETICO',
+      directUrl: 'https://es.aliexpress.com/item/123.html', affiliate: true,
+    }];
+    await route.fulfill({ response, json });
+  });
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('SINTÉTICO Z');
+  await product.getByRole('button', { name: 'Buscar opción más barata' }).click();
+  const manual = product.locator('.manual');
+  await manual.locator('summary').click();
+  await manual.getByLabel(/Envío total/).fill('3');
+  await manual.getByLabel('Estado').selectOption('used');
+  await manual.getByLabel('Revisar oferta del catálogo').selectOption('0');
+  await expect(manual.getByLabel('URL de la oferta')).toHaveValue('https://es.aliexpress.com/item/123.html');
+  await expect(manual.getByLabel(/Precio unitario/)).toHaveValue('7,20');
+  await expect(manual.getByLabel(/Envío total/)).toHaveValue('');
+  await expect(manual.getByLabel('Estado')).toHaveValue('');
+  await expect(manual.getByLabel('Unidades por pack')).toHaveValue('');
+  await expect(manual.getByLabel('Variante')).toHaveValue('');
+  await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
 });

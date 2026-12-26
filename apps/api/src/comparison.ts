@@ -1,9 +1,10 @@
 import {
-  defaultConstraints, matchOffer, offerKey, optimize,
+  defaultConstraints, matchOffer, offerKey, optimize, originalOffer,
   type CartLine, type CartSnapshot, type MatchRequirements, type Offer, type OrderRule, type ProviderStatus, type UserConstraints,
 } from '@cp/core';
-import { CATALOG, DEMO_RULES, MARKETPLACES, SYNTHETIC } from './catalog';
-import { listingUrl } from './winners';
+import { CATALOG, DEMO_LINES, DEMO_RULES, MARKETPLACES, SYNTHETIC } from './catalog';
+import { totalContext, TOTAL_TTL_MS } from './manual-total';
+import { listingUrl, marketplaceForUrl } from './winners';
 
 // El panel inyecta el proveedor sin red. OAuth y Node quedan fuera del bundle MV3.
 interface Provider {
@@ -181,7 +182,19 @@ function parseCustomOffer(v: unknown, idx: number, retrievedAt: string): { offer
 
 const eu = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK EU'.split(' '));
 
-interface CatalogSearch extends Pick<Provider, 'search'> { enabled: boolean }
+interface CatalogSearch {
+  enabled: boolean;
+  search(line: CartLine, budget: {remaining: number}): Promise<{
+    offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown';
+  }>;
+}
+// Estado observado de la consulta de catálogo por línea; no implica que la
+// oferta exista ni que se conozca el coste total.
+export interface AliQueryStatus {
+  status: ProviderStatus;
+  attempted: boolean;
+  skipped?: 'budget' | 'cooldown';
+}
 export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
   if (!isRecord(body) || !isRecord(body.snapshot) || !Array.isArray(body.snapshot.lines)) throw new HttpError(400, 'Carrito inválido');
   const snapshot = parseSnapshot(body.snapshot);
@@ -194,44 +207,91 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
   if (body.asOf !== undefined && (!isString(body.asOf, 40) || !Number.isFinite(Date.parse(body.asOf))))
     throw new HttpError(400, 'Fecha inválida');
   const asOf = isString(body.asOf, 40) ? new Date(body.asOf).toISOString() : now > snapshot.capturedAt ? now : snapshot.capturedAt;
+  const manualTotal = body.manualTotal;
+  if (manualTotal !== undefined) {
+    const selected = snapshot.lines.filter(l => l.selected);
+    if (demo || !selected.length || selected.some(l => l.marketplaceId !== 'aliexpress') ||
+        !isRecord(manualTotal) || !isAmount(manualTotal.totalCents) || !isString(manualTotal.observedAt, 40) ||
+        manualTotal.context !== totalContext({ ...snapshot, lines: body.snapshot.lines })) {
+      throw new HttpError(400, 'El total manual no corresponde a esta selección.');
+    }
+    const observed = Date.parse(manualTotal.observedAt);
+    const age = Date.parse(now) - observed;
+    if (!Number.isFinite(observed) || observed < Date.parse(snapshot.capturedAt) || age < 0 || age >= TOTAL_TTL_MS)
+      throw new HttpError(400, 'Revisa la fecha y vuelve a confirmar el total de la cesta.');
+    snapshot.baseline = {
+      marketplaceId: 'aliexpress', orderGroupId: 'manual-cart', market: snapshot.market,
+      fingerprint: snapshot.fingerprint, currency: 'EUR', totalCents: manualTotal.totalCents,
+      observedAt: manualTotal.observedAt, breakdownComplete: false, status: 'estimated',
+    };
+  }
   const offersByLine: Record<string, Offer[]> = Object.create(null);
+  const aliQueries: Record<string, AliQueryStatus> = Object.create(null);
   const approvedOffers: Record<string, string[]> = Object.create(null);
   const matching: Record<string, MatchRequirements> = Object.create(null);
   const coverage: Record<string, ProviderStatus> = Object.fromEntries(MARKETPLACES.map(m => [m.id,
     demo && constraints.enabledMarketplaces.includes(m.id) && !(m.id === 'ebay-es' && ebay.mode === 'ebay-api') ? 'manual' : 'not-queried']));
   const rules: OrderRule[] = demo ? DEMO_RULES.filter(r => r.marketplaceId !== 'ebay-es' || ebay.mode === 'synthetic')
-    .map(r => ({ ...r, appliesTo: selections => selections.every(s => !s.offer.sellerId?.startsWith('manual-')) })) : [];
+    .map(r => ({ ...r, appliesTo: selections => selections.every(({ offer }) =>
+      ('source' in offer && offer.source === SYNTHETIC) || DEMO_LINES.some(l => l.url === offer.url &&
+        l.marketplaceId === offer.marketplaceId && l.productId === offer.productId && l.sellerId === offer.sellerId)) })) : [];
   const manual = body.customOffers ?? [];
   if (!Array.isArray(manual) || manual.length > 30) throw new HttpError(400, 'Máximo 30 ofertas manuales');
   const approved = new Set<Offer>();
   const extras = manual.map((raw, idx) => {
     const parsed = parseCustomOffer(raw, idx, now);
     const lineId = raw.lineId ?? (snapshot.lines.length === 1 ? snapshot.lines[0]!.lineId : undefined);
-    if (!snapshot.lines.some(l => l.lineId === lineId)) throw new HttpError(400, 'Falta la línea de la oferta');
+    const original = snapshot.lines.find(l => l.lineId === lineId);
+    if (!original) throw new HttpError(400, 'Falta la línea de la oferta');
     const { marketplaceId, sellerId } = parsed.offer;
     if (!MARKETPLACES.some(m => m.id === marketplaceId) && !constraints.enabledMarketplaces.includes(marketplaceId))
       constraints.enabledMarketplaces.push(marketplaceId);
     if (constraints.enabledMarketplaces.includes(marketplaceId)) coverage[marketplaceId] = 'manual';
-    if (parsed.shippingCents !== undefined) rules.push({
+    const final = raw.finalOrder;
+    if (final !== undefined) {
+      if (!isRecord(final) || !isAmount(final.totalCents) || final.quantity !== original.quantity ||
+          !isString(final.observedAt, 40) || !Number.isFinite(Date.parse(final.observedAt)) ||
+          parsed.offer.unitPriceCents === undefined || parsed.shippingCents !== undefined)
+        throw new HttpError(400, 'Revisa el importe final y la cantidad de la oferta manual.');
+      const age = Date.parse(now) - Date.parse(final.observedAt);
+      if (age < 0 || age >= TOTAL_TTL_MS) throw new HttpError(400, 'Vuelve a confirmar el total de la oferta manual.');
+      const key = offerKey(parsed.offer);
+      rules.push({ marketplaceId, sellerId: sellerId!, finalCostsKnown: true,
+        finalOrder: { totalCents: final.totalCents, observedAt: final.observedAt },
+        appliesTo: selections => selections.length === 1 && selections[0]!.lineId === lineId &&
+          selections[0]!.quantity === final.quantity && offerKey(selections[0]!.offer) === key });
+    } else if (parsed.shippingCents !== undefined) rules.push({
       marketplaceId, sellerId: sellerId!, shippingCents: parsed.shippingCents, finalCostsKnown: true,
       appliesTo: selections => selections.every(s => 'source' in s.offer && s.offer.source === 'MANUAL'),
     });
-    const extra = { ...parsed.offer, lineId, shippingCents: parsed.shippingCents, source: 'MANUAL' };
+    const extra = { ...parsed.offer, lineId, shippingCents: parsed.shippingCents, source: 'MANUAL',
+      ...(final ? { finalTotalCents: final.totalCents } : {}) };
     if (raw.approved === true) approved.add(extra);
     return extra;
   });
   const budget = ebay.budget();
   let queried = false, aliQueried = false;
   const aliBudget = { remaining: 5 };
-  for (const [i, line] of snapshot.lines.entries()) {
+  const skippedAliLines: string[] = [];
+  const independent = new Map<string, string>();
+  const entries = [...snapshot.lines.entries()];
+  if (body.priorityLineId !== undefined) {
+    const index = entries.findIndex(([, line]) => line.lineId === body.priorityLineId);
+    if (index < 0) throw new HttpError(400, 'Prioridad de búsqueda inválida');
+    entries.unshift(...entries.splice(index, 1));
+  }
+  for (const [i, line] of entries) {
     const raw = body.snapshot.lines[i];
+    aliQueries[line.lineId] = { status: 'not-queried', attempted: false };
     const req: MatchRequirements = demo ? requirementsFor(line) ?? {} : {};
     if (Number.isSafeInteger(raw.packSize) && raw.packSize > 0) req.packSize = raw.packSize;
     if (['new','used','refurbished'].includes(raw.condition)) req.condition = raw.condition;
     matching[line.lineId] = req;
     if (raw.shippingCents !== undefined && !raw.importDutyNotice) {
-      line.sellerId = 'manual-original-' + i;
-      rules.push({ marketplaceId: line.marketplaceId, sellerId: line.sellerId, shippingCents: raw.shippingCents, finalCostsKnown: true });
+      const key = offerKey(originalOffer(line, snapshot));
+      independent.set(line.lineId, key);
+      rules.push({ marketplaceId: line.marketplaceId, shippingCents: raw.shippingCents, finalCostsKnown: true,
+        appliesTo: selections => selections.length === 1 && selections[0]!.lineId === line.lineId && offerKey(selections[0]!.offer) === key });
       coverage[line.marketplaceId] = 'manual';
     }
     const enabled = line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
@@ -250,11 +310,20 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
     if (!demo && ali?.enabled && body.manualOnly !== true && snapshot.market === 'ES-peninsula' &&
       line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
       constraints.enabledMarketplaces.includes('aliexpress')) {
-      const response = await ali.search(line, aliBudget);
-      if (response.status !== 'not-queried') {
-        aliQueried = true;
-        if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;
-        candidates.push(...response.offers.map(o => ({ ...o, source: 'AliExpress API · catálogo' })));
+      if (aliBudget.remaining <= 0) {
+        skippedAliLines.push(line.lineId);
+        aliQueries[line.lineId] = { status: 'not-queried', attempted: false, skipped: 'budget' };
+        coverage.aliexpress = 'error';
+      } else {
+        const response = await ali.search(line, aliBudget);
+        aliQueries[line.lineId] = response.skipped
+          ? { status: 'not-queried', attempted: false, skipped: response.skipped }
+          : { status: response.status, attempted: response.status !== 'not-queried' };
+        if (response.status !== 'not-queried') {
+          aliQueried ||= !response.skipped;
+          if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;
+          candidates.push(...response.offers.map(o => ({ ...o, source: 'AliExpress API · catálogo' })));
+        }
       }
     }
     candidates.push(...extras.filter(o => o.lineId === line.lineId));
@@ -267,18 +336,22 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
       return { ...o, match: match.level, matchReasons: match.reasons };
     });
   }
-  const result = await optimize(snapshot, offersByLine, constraints, { rules, matching, approvedOffers, coverage, asOf, maxAlternativesPerMarketplace: manual.length + 3 });
+  const result = await optimize(snapshot, offersByLine, constraints, { rules, matching, approvedOffers, coverage, asOf,
+    orderGroup: s => independent.get(s.lineId) === offerKey(s.offer) ? 'independent:' + s.lineId : 'default',
+    maxAlternativesPerMarketplace: manual.length + 3 });
   const label = [demo && SYNTHETIC, aliQueried && 'AliExpress API · catálogo', (!demo || extras.length) && 'MANUAL', queried && 'eBay Browse API (' + (ebay.env === 'production' ? 'live' : 'sandbox') + ')'].filter(Boolean).join(' · ');
-  return { label, snapshot, constraints, offersByLine, marketplaces: marketplaces(ebay), result };
+  return { label, snapshot, constraints, offersByLine, skippedAliLines, aliQueries, marketplaces: marketplaces(ebay), result };
 }
 
 export async function compareProduct(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
   if (!isRecord(body) || !isRecord(body.product)) throw new HttpError(400, 'Producto inválido');
   const p = body.product;
   const title = p.title || p.gtin || p.mpn || (p.url && 'Producto por URL');
+  if (p.url !== undefined && !isString(p.url, 2000)) throw new HttpError(400, 'URL inválida');
+  const url = p.url === undefined ? undefined : publicUrl(p.url);
   const input = { ...p, title, lineId: 'single-1', selected: true, locked: false, quantity: p.quantity ?? 1,
-    marketplaceId: p.marketplaceId ?? 'aliexpress', productId: p.productId ?? 'custom-product',
-    url: p.url ?? 'https://www.aliexpress.com/' };
+    marketplaceId: p.marketplaceId ?? (url ? marketplaceForUrl(new URL(url)) : 'reference'),
+    productId: p.productId ?? 'custom-product', url: url ?? 'https://example.invalid/referencia' };
   const { label, snapshot, offersByLine, marketplaces, result } = await analyze({
     ...body, snapshot: { lines: [input], capturedAt: body.asOf },
   }, ebay, ali);

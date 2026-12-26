@@ -57,6 +57,28 @@ describe('matching determinista, AC02', () => {
     expect(normalizeAttribute('2,5 cm')).toBe('25mm');
     expect(normalizeAttribute('1 m x 10 cm')).toBe('1000mm x 100mm');
   });
+  it('SINTÉTICO · mismo MPN/marca con claves de variante ES/EN y unidades equivalentes', () => {
+    const original = {...source, variant:{voltaje:'5 V', color:'negro', longitud:'1 m'}};
+    const candidate = {...exact, variant:{voltage:'5000 mV', colour:'negro', length:'100 cm'}};
+    expect(matchOffer(original, candidate, req).level).toBe('exact');
+    expect(matchOffer(original, {...candidate, variant:{...candidate.variant, voltage:'3.3 V'}},req).level).toBe('rejected');
+  });
+  it('SINTÉTICO · las claves duplicadas y contradictorias no autorizan una compra', () => {
+    const original = {...source, variant:{voltage:'5 V'}};
+    expect(matchOffer(original, {...exact,variant:{Voltage:'3 V',voltage:'5 V'}},req).level).toBe('uncertain');
+    expect(matchOffer(original, {...exact,variant:{voltage:'5 V',voltaje:'3 V'}},req).level).toBe('uncertain');
+    expect(matchOffer({...original,variant:{Voltage:'3 V',voltage:'5 V'}},exact,req).level).toBe('uncertain');
+    expect(matchOffer(original, {...exact,variant:{voltage:'5 V',voltaje:'5000 mV'}},req).level).toBe('exact');
+  });
+  it('SINTÉTICO · una coincidencia de categoría comercial no prueba identidad ni fiscalidad', () => {
+    const original = {...source, variant:{voltage:'5 V'},category:'Electrónica'};
+    const otherCat = {...exact, variant:{voltage:'5 V'},category:'Robótica'};
+    expect(matchOffer(original,otherCat,req).level).toBe('exact');
+    const different = {...otherCat,mpn:'OTRO',category:'Electrónica'};
+    expect(matchOffer(original,different,req).level).toBe('rejected');
+    const { brand: _brand, mpn: _mpn, ...withoutIdentity } = otherCat;
+    expect(matchOffer(original,withoutIdentity,req).level).not.toBe('exact');
+  });
   it('GTIN admite ceros de relleno de EAN/UPC', () => {
     expect(matchOffer({ ...source, gtin: '012345678905' }, { ...exact, gtin: '00012345678905' }, req).level).toBe('exact');
   });

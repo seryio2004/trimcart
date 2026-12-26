@@ -6,7 +6,8 @@ export const money = (cents: Cents | undefined) => (cents === undefined ? '—' 
 export const shippingLabel = (cents: Cents | undefined) => cents === undefined ? 'pendiente' : cents === 0 ? 'gratis' : money(cents);
 export const signedMoney = (cents: Cents) => (cents > 0 ? `−${euro.format(cents / 100)}` : cents < 0 ? `+${euro.format(-cents / 100)}` : euro.format(0));
 
-export const STORE_NAMES: Record<string, string> = { pccomponentes: 'PcComponentes', aliexpress: 'AliExpress', 'amazon-es': 'Amazon.es', 'ebay-es': 'eBay.es' };
+export const STORE_NAMES: Record<string, string> = { pccomponentes: 'PcComponentes', aliexpress: 'AliExpress', 'amazon-es': 'Amazon.es', 'ebay-es': 'eBay.es',
+  reference: 'Precio de partida', other: 'Otra tienda' };
 export const storeName = (id: MarketplaceId) => STORE_NAMES[id] ?? id;
 
 export const KIND_LABELS: Record<PurchasePlan['kind'], string> = {

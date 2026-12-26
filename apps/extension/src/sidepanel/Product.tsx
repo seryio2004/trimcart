@@ -2,51 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { Offer } from '@cp/core';
 import { Icon } from './Icon';
 import { DEMO_LINES } from '../../../api/src/catalog';
-import { affiliateNotice, listingUrl, productLink, promotionLink } from '../../../api/src/winners';
+import { affiliateNotice, listingUrl, marketplaceForUrl, productLink, promotionLink } from '../../../api/src/winners';
 import { api, type CompareProductRequest, type CompareProductResponse, type ManualOffer } from './api';
 import { COVERAGE_LABELS, MATCH_LABELS, money, shippingLabel, storeName } from './format';
 import type { OfferCaptureResponse } from '../shared/messages';
 import { activeApi, type Settings } from './storage';
+import { Fields, field, identity, parseEuros } from './Fields';
 
-const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
-function amount(form: FormData, key: string) {
-  const value = field(form, key);
-  if (!value) return {};
-  const [whole, fraction = ''] = value.split(/[.,]/);
-  if (!/^\d+([.,]\d{1,2})?$/.test(value)) throw new Error('Introduce euros con dos decimales como máximo.');
-  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents)) throw new Error('El importe es demasiado grande.');
-  return { [key]: cents };
-}
-function identity(form: FormData) {
-  const pack = field(form, 'pack');
-  const condition = field(form, 'condition') as ManualOffer['condition'];
-  const variant = Object.fromEntries(field(form, 'variant').split(';').filter(Boolean).map(pair => {
-    const [key, value] = pair.split('=');
-    if (!key?.trim() || !value?.trim()) throw new Error('Usa el formato color=rojo; talla=M');
-    return [key.trim(), value.trim()];
-  }));
-  return {
-    ...Object.fromEntries(['gtin','brand','mpn'].map(k => [k, field(form,k)]).filter(([,v]) => v)),
-    ...amount(form, 'unitPriceCents'), ...amount(form, 'shippingCents'),
-    ...(pack ? { packSize: Number(pack) } : {}), ...(condition ? { condition } : {}), variant,
-  };
-}
-function Fields() {
-  return <div className="inputs">
-    <label>Marca<input name="brand" /></label><label>Modelo / MPN<input name="mpn" /></label>
-    <label>GTIN<input name="gtin" inputMode="numeric" /></label>
-    <label>Unidades por pack<input name="pack" type="number" min="1" /></label>
-    <label>Estado<select name="condition"><option value="">Sin confirmar</option><option value="new">Nuevo</option>
-      <option value="used">Usado</option><option value="refurbished">Reacondicionado</option></select></label>
-    <label>Variante<input name="variant" placeholder="color=rojo" /></label>
-    <label>Precio unitario (€)<input name="unitPriceCents" inputMode="decimal" /></label>
-    <label>Envío total (€)<input name="shippingCents" inputMode="decimal" placeholder="Sin confirmar" /></label>
-    <small>Solo indica envío si precio y portes cubren el total final. Escribe 0 si es gratis.</small>
-  </div>;
-}
-
-export function Manual({ offers, change }: { offers: ManualOffer[]; change: (next: ManualOffer[]) => void }) {
+export function Manual({ offers, change, catalog = [], expected, quantity }: {
+  offers: ManualOffer[]; change: (next: ManualOffer[]) => void; quantity?: number; catalog?: PanelOffer[]; expected?: Record<string, string>;
+}) {
+  const candidates = catalog.filter(o => o.match !== 'rejected' &&
+    (o.source?.startsWith('AliExpress API') || o.source?.startsWith('eBay API (live)')) && productLink(o.directUrl ?? o.url));
   const [error, setError] = useState('');
   const [captured, setCaptured] = useState('');
   const [capturing, setCapturing] = useState(false);
@@ -93,8 +60,28 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
 
   return <details className="manual">
     <summary>Añadir oferta manual ({offers.length})</summary>
-    {offers.map((o,i) => <p className={o.marketplaceId === 'ebay-es' ? 'saved ebay' : 'saved'} key={i}><span>{storeName(o.marketplaceId)} · {money(o.unitPriceCents)}</span> <button className="link"
+    {offers.map((o,i) => <p className={o.marketplaceId === 'ebay-es' ? 'saved ebay' : 'saved'} key={i}><span>{storeName(o.marketplaceId)} · {money(o.unitPriceCents)}{o.finalOrder && ' · Total ' + money(o.finalOrder.totalCents)}</span> <button className="link"
       onClick={() => change(offers.filter(x => x !== o))}>Quitar</button></p>)}
+    {candidates.length > 0 && <label className="field">Revisar oferta del catálogo
+      <select value="" disabled={capturing} onChange={event => {
+        if (!event.target.value) return;
+        const offer = candidates[Number(event.target.value)];
+        if (!offer) return;
+        formRef.current?.reset();
+        setField('store', offer.marketplaceId);
+        setField('title', offer.title);
+        setField('url', productLink(offer.directUrl ?? offer.url));
+        setField('unitPriceCents', centsToInput(offer.unitPriceCents));
+        setField('brand', offer.brand);
+        setField('gtin', offer.gtin);
+        setField('mpn', offer.mpn);
+        setError('');
+        setCaptured('Abre la ficha y comprueba la referencia, la variante, el pack, el estado, el precio y el envío antes de guardar.');
+      }}>
+        <option value="">Rellenar desde un anuncio…</option>
+        {candidates.map((o, i) => <option key={i} value={i}>{storeName(o.marketplaceId)} · {money(o.unitPriceCents)} · {o.title}</option>)}
+      </select>
+    </label>}
     {canCapture && <button className="secondary" type="button" disabled={capturing} onClick={() => void captureTabOffer()}>
       {capturing ? 'Leyendo ficha…' : 'Capturar oferta de esta pestaña'}
     </button>}
@@ -106,18 +93,35 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
       try {
         const url = new URL(field(f,'url'));
         if (!listingUrl(url.href)) throw new Error('Pega el enlace HTTPS de una ficha de producto.');
+        const chosen = field(f, 'store');
+        const detected = marketplaceForUrl(url);
+        if (chosen && ['aliexpress', 'amazon-es', 'ebay-es', 'pccomponentes'].includes(detected) && chosen !== detected)
+          throw new Error('La tienda seleccionada no coincide con el enlace. Elige la tienda correcta o detectar por el enlace.');
         const shipFrom = field(f,'origin');
-        change([...offers, { ...identity(f), marketplaceId: field(f,'store') || url.hostname, title: field(f,'title'),
+        const details = identity(f);
+        const total = field(f, 'finalOrder');
+        if (total && (details.shippingCents !== undefined || details.unitPriceCents === undefined))
+          throw new Error('Para usar un total final, indica el precio unitario y deja vacío el envío.');
+        change([...offers, { ...details,
+          ...(total && quantity ? { finalOrder: { totalCents: parseEuros(total), quantity, observedAt: new Date().toISOString() } } : {}),
+          marketplaceId: chosen || detected, title: field(f,'title'),
           url: url.origin + url.pathname, ...(shipFrom ? { shipFrom } : {}), conditions: f.has('prime') ? ['amazon-prime'] : [] }]);
         event.currentTarget.reset(); setError(''); setCaptured('');
       } catch (e) { setError((e as Error).message); }
       event.currentTarget.closest('details')?.scrollIntoView({ block: 'start' });
     }}>
-      <label>Tienda<select name="store"><option value="amazon-es">Amazon.es</option><option value="pccomponentes">PcComponentes</option>
-        <option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option><option value="">Otra (dominio del enlace)</option></select></label>
+      <label>Tienda<select name="store"><option value="">Detectar por el enlace</option><option value="amazon-es">Amazon.es</option>
+        <option value="pccomponentes">PcComponentes</option><option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option></select></label>
       <label>URL de la oferta<input type="url" required name="url" placeholder="https://" /></label>
       <label>Título del anuncio<input required name="title" /></label>
+      {expected && Object.keys(expected).length > 0 && <small>Variante del original: {Object.entries(expected).map(([k,v]) => k + '=' + v).join('; ')}.
+        Indica los valores que veas en la alternativa con las mismas claves.</small>}
       <Fields />
+      {quantity && <details>
+        <summary>¿Hay cupones o recargos en esta oferta?</summary>
+        <label>Total final de la oferta para {quantity} ud. (€)<input name="finalOrder" inputMode="decimal" /></label>
+        <small>Solo para un pedido independiente. Incluye envío, impuestos y descuentos confirmados para esta cantidad. Deja vacío el envío anterior. Válido 15 minutos.</small>
+      </details>}
       <label>Origen<select name="origin"><option value="">Desconocido</option><option value="EU">UE</option><option value="non-EU">Fuera de la UE</option></select></label>
       <label className="check"><input type="checkbox" name="prime" /> Requiere Prime</label>
       {offers.length >= 30 && <p className="warn">Has llegado al límite de 30 ofertas. Quita una para añadir otra.</p>}
@@ -126,7 +130,7 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
   </details>;
 }
 
-type PanelOffer = Offer & { source?: string; shippingCents?: number; affiliate?: boolean; directUrl?: string };
+type PanelOffer = Offer & { source?: string; finalTotalCents?: number; shippingCents?: number; affiliate?: boolean; directUrl?: string };
 
 function OfferLinks({ offer }: { offer: PanelOffer }) {
   const promo = offer.affiliate && offer.marketplaceId === 'aliexpress' && promotionLink(offer.url, offer.productId);
@@ -152,7 +156,7 @@ export function OfferGroups({ offers }: { offers: PanelOffer[] }) {
         <span className={'match ' + o.match}>{MATCH_LABELS[o.match]}</span>
         {o.match !== 'exact' && <span>{o.matchReasons?.join(' · ')}</span>}
         {o.conditions?.includes('amazon-prime') && <span>Precio condicionado a Prime</span>}
-        {o.source === 'MANUAL' && <span>Envío {shippingLabel(o.shippingCents)}</span>}
+        {o.source === 'MANUAL' && <span>{o.finalTotalCents === undefined ? 'Envío ' + shippingLabel(o.shippingCents) : 'Total manual del pedido ' + money(o.finalTotalCents)}</span>}
         {(o.source?.startsWith('eBay API') || o.source?.startsWith('AliExpress API')) && <span>Total pendiente de confirmar</span>}
         {o.source !== 'SINTÉTICO' && <OfferLinks offer={o} />}
       </article>)}
@@ -181,8 +185,9 @@ export function Product({ settings, connected }: { settings: Settings; connected
       const example = demo && !hasDetails && DEMO_LINES.find(l => [l.title, l.mpn].some(v => v?.toLowerCase() === value.toLowerCase()));
       const url = /^https?:\/\//i.test(value) ? new URL(value) : undefined;
       if (url && (url.protocol !== 'https:' || url.username || url.password)) throw new Error('Usa un enlace público HTTPS.');
+      if (url && !field(f, 'reference')) throw new Error('Añade el nombre o modelo: pegar una URL no lee la ficha.');
       const product: CompareProductRequest['product'] = example ? { ...example, quantity: 1 } :
-        { title: url ? field(f,'reference') || 'Producto por URL' : value,
+        { title: url ? field(f,'reference') : value,
           ...(url ? { url: url.origin + url.pathname } : {}), ...(/^\d{8,14}$/.test(value) ? { gtin: value } : {}), ...identity(f) };
       const response = await api.compareProduct(activeApi(settings), { product, customOffers, demo, constraints: settings.constraints });
       if (id === version.current) { setData(response); connected(!response.offline); }
@@ -205,7 +210,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
           const u = new URL(tab.url); setQuery(u.origin + u.pathname);
         } else setError('Abre una ficha de AliExpress y pulsa el icono de la extensión, o pega la URL.');
       }}>Usar pestaña actual</button>}
-      {/^https?:/i.test(query) && <label>Nombre o modelo (no leemos la ficha)<input name="reference" /></label>}
+      {/^https?:/i.test(query) && <label>Nombre o modelo (no leemos la ficha)<input name="reference" required /></label>}
       <details><summary>Identificación, variante y precio de partida</summary>
         <small>Indica el GTIN o la marca y el modelo (MPN). Comprueba que coincidan el pack y el estado en ambos anuncios.</small>
         <Fields />
@@ -222,7 +227,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
         <b>Sin opción confirmada. Revisa la referencia, el pack y los costes.</b>}
       <small>{data.label} · {win?.status === 'estimated' ? 'Total estimado' : win ? 'Visto en checkout' : 'Costes o equivalencia pendientes'}</small>
     </div>}
-    <Manual offers={offers} change={next => { setOffers(next); if (query.trim()) void search(next); }} />
+    <Manual catalog={data?.offers ?? []} offers={offers} change={next => { setOffers(next); if (query.trim()) void search(next); }} />
     {data && <OfferGroups offers={data.offers} />}
     {data && <div className="coverage"><h2>Cobertura</h2>
       <dl>{Object.entries(data.result.original.coverage).map(([k,v]) =>

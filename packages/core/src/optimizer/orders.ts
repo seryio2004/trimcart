@@ -19,6 +19,8 @@ export interface OrderRule {
   freeShippingMembership?: string;
   /** Confirma que precio + portes + cargos explícitos cubren todos los costes. */
   finalCostsKnown: boolean;
+  /** Importe íntegro de un pedido concreto, sin sumar de nuevo su desglose. */
+  finalOrder?: { totalCents: number; observedAt: string };
   vatCents?: number;
   dutyCents?: number;
   handlingCents?: number;
@@ -71,9 +73,16 @@ function ruleQuote(snapshot: CartSnapshot, group: OrderGroup, constraints: UserC
     (rule.orderGroupId === undefined || rule.orderGroupId === group.key));
   rules.sort((a, b) => Number(b.orderGroupId !== undefined) - Number(a.orderGroupId !== undefined) || Number(b.sellerId !== undefined) - Number(a.sellerId !== undefined));
   const rule = rules[0];
-  if (!rule?.finalCostsKnown || rule.shippingCents === undefined || group.selections.some(s => s.offer.unitPriceCents === undefined)) return undefined;
+  if (!rule?.finalCostsKnown || group.selections.some(s => s.offer.unitPriceCents === undefined)) return undefined;
   const items = sumCents(group.selections.map(s => multiplyCents(nonnegative(s.offer.unitPriceCents!), s.quantity)));
   if (rule.minimumItemsCents !== undefined && items < nonnegative(rule.minimumItemsCents)) return undefined;
+  if (rule.finalOrder) {
+    if (!rule.appliesTo) return undefined;
+    return { marketplaceId: first.offer.marketplaceId, orderGroupId: group.key, market: snapshot.market, currency: 'EUR',
+      fingerprint: orderFingerprint(snapshot, group, options), totalCents: nonnegative(rule.finalOrder.totalCents),
+      observedAt: rule.finalOrder.observedAt, breakdownComplete: false, status: 'estimated' };
+  }
+  if (rule.shippingCents === undefined) return undefined;
   const eligibleFree = rule.freeShippingMembership === undefined || constraints.ownedMemberships.includes(rule.freeShippingMembership);
   const shipping = eligibleFree && rule.freeShippingAtCents !== undefined && items >= nonnegative(rule.freeShippingAtCents) ? 0 : nonnegative(rule.shippingCents);
   const discounts = (rule.discounts ?? []).filter(d =>

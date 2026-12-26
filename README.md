@@ -1,6 +1,10 @@
 # TrimCart
 
+![TrimCart — Tu carrito de AliExpress, por menos](docs/trimcart-hero.png)
+
 TrimCart compara una cesta de AliExpress España o un producto individual en euros. El panel de Chrome muestra alternativas, costes pendientes y una lista de compra por tienda. Tú revisas las ofertas y haces cualquier cambio en la tienda. La extensión nunca modifica la cesta ni inicia pedidos o pagos.
+
+![Caso real medido el 14/12/2026: dos BME280 en dos vendedores (16,71 €) frente al mismo anuncio (10,41 €, −38 %)](docs/trimcart-customs.png)
 
 **Para empezar basta con la extensión.** La API y el servidor MCP son opcionales. El modo predeterminado es **Solo navegador**, también al actualizar desde una versión que solo guardaba la dirección del servidor.
 
@@ -39,8 +43,19 @@ En este modo el panel ejecuta el motor en Chrome sin contactar con la API ni con
 
 1. Abre [el carrito de AliExpress España](https://es.aliexpress.com/p/shoppingcart/index.html), selecciona los productos y espera a que se carguen. Pulsa el icono de TrimCart en esa pestaña para conceder acceso puntual e iniciar la lectura.
 2. En **Productos** revisa selección, cantidad, variante, vendedor y portes. Bloquea las líneas que quieras conservar. En **Preferencias** puedes ajustar tiendas, Prime, almacenes UE, valoración, fecha límite y ahorro mínimo.
-3. En cada línea abre **Añadir oferta manual**. Pega la URL HTTPS de la ficha y completa los datos. También puedes abrir la ficha en la misma ventana, pulsar el icono y elegir **Capturar oferta de esta pestaña**. Revisa lo detectado antes de pulsar **Guardar y recalcular**.
-4. En **Propuestas** revisa la combinación, las tiendas consultadas y los enlaces. Confirma los totales en cada tienda. Si cambias la cesta original, vuelve a su pestaña y pulsa **Volver a optimizar**. Una captura nueva sustituye las ofertas manuales y los bloqueos de la anterior.
+3. En cada artículo seleccionado pulsa **Completar datos del producto**. Revisa el precio unitario y rellena GTIN o marca y MPN, unidades por pack y estado. La variante capturada se conserva. Puedes añadir atributos como `color=azul; talla=M`. **Restaurar datos capturados** deshace esa edición.
+4. Abre **Añadir oferta manual**. Pega la URL HTTPS o, en una ficha de la misma ventana, pulsa el icono y elige **Capturar oferta de esta pestaña**. Con proveedores activos, **Revisar oferta del catálogo** permite partir de un anuncio. Contrasta los datos en la tienda, incluida la variante con las mismas claves que el original (por ejemplo `sku=azul`). Pulsa **Guardar y recalcular**.
+5. En **Propuestas** revisa la combinación, las tiendas consultadas y los enlaces. Si cambias la cesta en la tienda, vuelve a su pestaña y pulsa **Volver a optimizar**. La nueva captura sustituye las ediciones, ofertas, totales y bloqueos anteriores.
+
+#### Confirmar costes en una cesta de AliExpress
+
+- **Pedido independiente**. Introduce el envío total para la cantidad indicada solo cuando el precio por unidad multiplicado por la cantidad más esos portes cubra el coste completo. Confirma los portes gratuitos con `0`. La lectura de portes por línea es informativa.
+- **Portes compartidos, cupones o importación**. Tras completar los originales, abre **Confirmar total de la cesta** bajo la auditoría. Introduce el total final en euros de la selección con todos los descuentos y cargos incluidos. Si queda un recargo desconocido, deja el total pendiente. Cada cambio de datos del original invalida esta referencia.
+- **Alternativa con precio final distinto**. En el formulario de la oferta deja vacío el envío, indica el precio unitario y abre **¿Hay cupones o recargos en esta oferta?**. Introduce el total final para toda la cantidad. Usa solo condiciones disponibles para ese pedido independiente. Evita aplicar el mismo cupón de un solo uso en varias ofertas.
+
+Los totales manuales caducan a los 15 minutos. El motor usa cada total una sola vez, sin repartirlo entre combinaciones diferentes. El ahorro sigue siendo estimado. El panel no calcula automáticamente aranceles ni obtiene cupones privados.
+
+**Ejemplo SINTÉTICO**. Si el original cuesta 10 € y una oferta idéntica cuesta 7 €, ambos con envío gratuito confirmado, el ahorro es 3 €. Si el total original con cupón es 8,25 €, el ahorro baja a 1,25 €. Con un total alternativo confirmado de 6,50 €, pasa a 1,75 €.
 
 ### Comparar un producto
 
@@ -81,7 +96,7 @@ Crea `apps/api/.env` copiando [la plantilla](apps/api/.env.example) **solo si a�
 | AliExpress Open Platform | `ALIEXPRESS_GATEWAY=open-platform`, `ALIEXPRESS_APP_KEY` y `ALIEXPRESS_APP_SECRET` de una aplicación autorizada | `npm run aliexpress:check -w apps/api` |
 | [eBay Browse](docs/ebay-credenciales.md) | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID=EBAY_ES` y `EBAY_ENV=sandbox` para pruebas o `production` con claves de producción | `npm run ebay:check -w apps/api` |
 
-Para buscar en AliExpress usa una consulta real con el catálogo sintético desmarcado. La búsqueda se limita al contexto de España peninsular. TrimCart realiza hasta cinco consultas a AliExpress por análisis. Prioriza el GTIN o la marca y el MPN. Si solo tiene un título largo, extrae hasta tres términos para buscar y conserva el título completo para comprobar la equivalencia.
+Para buscar en AliExpress usa una consulta real con el catálogo sintético desmarcado. La búsqueda se limita al contexto de España peninsular. TrimCart realiza hasta cinco consultas a AliExpress por análisis. Si se alcanza el límite, en **Productos** pulsa **Buscar primero** en una línea omitida para darle prioridad en un nuevo análisis. El orden de la cesta se conserva. La búsqueda prioriza el GTIN o la marca y el MPN. Si solo tiene un título largo, extrae hasta tres términos para buscar y conserva el título completo para comprobar la equivalencia.
 
 eBay puede recibir consultas incluso durante la demo si está configurado y habilitado. Para una prueba completamente local usa **Solo navegador**.
 
