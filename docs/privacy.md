@@ -4,7 +4,7 @@
 
 ## Al pulsar el icono
 
-El acceso temporal a la pestaña activa permite que el código incluido lea enlaces, nombres, variantes, vendedores, precios, cantidades y envío en páginas compatibles. En el carrito de AliExpress lee también el recuento y los importes del resumen, para comprobar la lectura. El panel lateral compara ofertas. No lee contraseñas, cookies, direcciones ni datos de pago, ni hace pedidos o modifica la cesta. Evita datos personales en campos manuales y textos personalizados.
+El acceso temporal a la pestaña activa permite que el código incluido lea enlaces, nombres, variantes, vendedores, precios, cantidades y envío en páginas compatibles. En el carrito de AliExpress lee también el recuento y los importes del resumen, para comprobar la lectura y mostrar el envío conjunto. El panel lateral compara ofertas. No lee contraseñas, cookies, direcciones ni datos de pago, ni hace pedidos o modifica la cesta. Evita datos personales en campos manuales y textos personalizados.
 
 ## En tu equipo
 

@@ -21,10 +21,12 @@ export function isRequest(value: unknown): value is Request {
 
 /** Copia solo valores acotados: la respuesta viene de una página no confiable. */
 export function safeCheck(check: CaptureCheck | undefined): CaptureCheck | undefined {
-  if (!check || typeof check.code !== 'string' || !/^L01-v1(?: [a-z]{3,8}=[a-z0-9]{1,8}){15}$/.test(check.code) ||
+  if (!check || typeof check.code !== 'string' || !/^L01-v2(?: [a-z]{3,8}=[a-z0-9]{1,8}){17}$/.test(check.code) ||
     !['match', 'differs', 'unknown'].includes(check.subtotal)) return undefined;
   const n = check.storeSelected;
-  return { code: check.code, subtotal: check.subtotal, ...(Number.isInteger(n) && n! >= 0 && n! <= 9999 ? { storeSelected: n! } : {}) };
+  const ship = check.storeShippingCents;
+  return { code: check.code, subtotal: check.subtotal, ...(Number.isInteger(n) && n! >= 0 && n! <= 9999 ? { storeSelected: n! } : {}),
+    ...(Number.isSafeInteger(ship) && ship! >= 0 ? { storeShippingCents: ship! } : {}) };
 }
 
 export interface CapturedCartLine extends CartLine {

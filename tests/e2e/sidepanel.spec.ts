@@ -564,11 +564,30 @@ test('SINTÉTICO · portes separados de la fecha de entrega y contraste con el r
   const ok = await read(summary(5, '15,00€'));
   expect(ok.lines.map(l => l.shippingCents)).toEqual([0, 136, undefined, undefined, undefined]);
   expect(ok.check).toEqual({ storeSelected: 5, subtotal: 'match',
-    code: 'L01-v1 rows=6 total=6 end=1 lines=5 soldout=1 selected=5 store=5 price=5 sku=0 item=5 free=1 paid=1 other=1 none=2 subtotal=match' });
+    code: 'L01-v2 rows=6 total=6 end=1 lines=5 soldout=1 selected=5 store=5 price=5 sku=0 item=5 free=1 paid=1 other=1 blank=1 none=1 ship=none subtotal=match' });
   expect(safeCheck(ok.check)).toEqual(ok.check);
   expect(safeCheck({ ...ok.check!, code: ok.check!.code + ' PRIVADO' })).toBeUndefined();
   expect((await read(summary(4, '14,00€'))).check).toMatchObject({ storeSelected: 4, subtotal: 'differs' });
   expect((await read('')).check).toMatchObject({ subtotal: 'unknown', code: expect.stringContaining('store=unknown') });
+  // Portes de grupo: solo la fila «Envío» del resumen, y solo si la selección coincide.
+  const item = (label: string, amount: string) => `<div class="cart-summary-item-wrapStyle"><div class="cart-summary-item-wrapStyle-label">${label}</div>
+    <div class="cart-summary-item-wrapStyle-content"><span>${amount}</span></div></div>`;
+  const withRows = (extra: string, count = 5) => summary(count, '15,00€').replace('<button', extra + '<button');
+  for (const [extra, count, cents, state] of [
+    [item('Envío', '2,72€') + item('Descuento de envío', '1,00€'), 5, 272, 'read'],
+    [item('Gastos de envío', 'Gratis'), 5, 0, 'read'],
+    [item('Envío', '2,72€'), 4, undefined, 'read'],
+    [item('Descuento de envío', '1,00€'), 5, undefined, 'none'],
+    [item('Envío', 'Por calcular'), 5, undefined, 'unread'],
+    [item('Envío', '2,72€') + item('Envío', '1,00€'), 5, undefined, 'unread'],
+  ] as const) {
+    const result = await read(withRows(extra, count));
+    expect(result.check!.storeShippingCents).toBe(cents);
+    expect(result.check!.code).toContain(` ship=${state} `);
+    expect(safeCheck(result.check)).toEqual(result.check);
+    // El importe conjunto nunca se reparte entre líneas.
+    expect(result.lines.map(l => l.shippingCents)).toEqual([0, 136, undefined, undefined, undefined]);
+  }
 });
 
 test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', async ({ page }) => {
@@ -579,7 +598,7 @@ test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', asyn
       storage: { session: { get: async () => ({}), onChanged: { addListener() {}, removeListener() {} } } },
       runtime: { id: 'SINTETICO', sendMessage: async () => calls++ === 0
         ? { ok: false, reason: 'incomplete', partial: true, detail: 'AliExpress solo ha cargado 10 de 13 productos.', diagnostic: 'B01-v2 rows=10 total=13 end=0' }
-        : { ok: true, source: 'aliexpress', unavailable: 2, check: { storeSelected: 2, subtotal: 'differs', code: 'L01-v1 SINTETICO' }, snapshot: { fingerprint: 'S', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
+        : { ok: true, source: 'aliexpress', unavailable: 2, check: { storeSelected: calls === 2 ? 2 : 1, storeShippingCents: 272, subtotal: 'differs', code: 'L01-v2 SINTETICO' }, snapshot: { fingerprint: 'S', market: 'ES-peninsula', capturedAt: new Date().toISOString(),
           lines: [{ lineId: 'a', productId: '123', marketplaceId: 'aliexpress', title: 'SINTÉTICO', quantity: 1, unitPriceCents: 100,
             variant: {}, selected: true, locked: false, url: 'https://es.aliexpress.com/item/123.html' }] } } } } });
   });
@@ -590,7 +609,11 @@ test('SINTÉTICO · el panel avisa de carga parcial y cuenta los agotados', asyn
   await expect(page.locator('.audit')).toContainText('2 productos agotados en AliExpress quedan fuera de la comparación.');
   await expect(page.locator('.audit')).toContainText('AliExpress indica 2 seleccionados y aquí hay 1.');
   await page.locator('.audit summary').click();
-  await expect(page.getByLabel('Comprobación de lectura')).toHaveValue('L01-v1 SINTETICO');
+  await expect(page.getByLabel('Comprobación de lectura')).toHaveValue('L01-v2 SINTETICO');
+  await expect(page.locator('.audit')).not.toContainText('Envío según AliExpress');
+  await page.getByRole('button', { name: /^(Optimizar cesta|Actualizar|Volver a)/ }).first().click();
+  await expect(page.locator('.audit')).toContainText('Envío según AliExpress2,72');
+  await expect(page.locator('.audit')).not.toContainText('Falta confirmar el envío');
 });
 
 test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {

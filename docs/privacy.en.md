@@ -4,7 +4,7 @@
 
 ## When you click
 
-Temporary access to the active tab lets the packaged script read product links, names, variants, sellers, prices, quantities and shipping from supported pages. On the AliExpress cart it also reads the item count and amounts in the summary, to check the reading. The side panel compares offers. It does not read passwords, cookies, addresses or payment information, place orders or modify the cart. Keep personal details out of manual fields and custom product text.
+Temporary access to the active tab lets the packaged script read product links, names, variants, sellers, prices, quantities and shipping from supported pages. On the AliExpress cart it also reads the item count and amounts in the summary, to check the reading and show combined shipping. The side panel compares offers. It does not read passwords, cookies, addresses or payment information, place orders or modify the cart. Keep personal details out of manual fields and custom product text.
 
 ## On your device
 

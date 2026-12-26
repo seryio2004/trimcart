@@ -456,18 +456,21 @@ function CartAudit({ snapshot, source, unavailable, check }: { check: CaptureChe
   const itemsKnown = selected.length > 0 && selected.every(l => l.unitPriceCents !== undefined);
   const subtotal = itemsKnown ? selected.reduce((sum, l) => sum + l.unitPriceCents! * l.quantity, 0) : undefined;
   const partial = withShip.length < selected.length;
+  const storeShip = selected.length > 0 && check?.storeSelected === selected.length ? check.storeShippingCents : undefined;
   return (
     <section className="audit" aria-label={t('Auditoría de la cesta')}>
       <h2><Icon name="receipt" />{t('Auditoría rápida de la cesta')}</h2>
       <dl>
         <dt>{t('Productos seleccionados')}</dt><dd>{t('{0} de {1}', selected.length, lines.length)}</dd>
         <dt>{t('Subtotal de artículos')}</dt><dd>{subtotal === undefined ? t('Pendiente') : money(subtotal)}</dd>
-        <dt>{t(partial && withShip.length > 0 ? 'Envío observado (parcial)' : 'Envío observado')}</dt>
-        <dd>{totalShip === undefined ? t('Pendiente') : totalShip === 0 && !partial ? t('Gratis') : money(totalShip)}</dd>
+        <dt>{t(storeShip !== undefined ? 'Envío según AliExpress' : partial && withShip.length > 0 ? 'Envío observado (parcial)' : 'Envío observado')}</dt>
+        <dd>{storeShip !== undefined ? storeShip === 0 ? t('Gratis') : money(storeShip) : totalShip === undefined ? t('Pendiente') : totalShip === 0 && !partial ? t('Gratis') : money(totalShip)}</dd>
       </dl>
-      {partial && <p className="fine">{selected.length === 1 ? t('Falta confirmar el envío de este producto.') :
+      {storeShip !== undefined && <p className="fine">{t('Envío conjunto de tu selección en el resumen de la tienda. Puede cambiar si quitas productos.')}{partial && selected.length > 1 && ' ' +
+        t('{0} de {1} productos no muestran un envío propio.', selected.length - withShip.length, selected.length)}</p>}
+      {storeShip === undefined && partial && <p className="fine">{selected.length === 1 ? t('Falta confirmar el envío de este producto.') :
         t('Falta confirmar el envío de {0} de {1} productos.', selected.length - withShip.length, selected.length)}</p>}
-      {withShip.length > 1 && totalShip === undefined && <p className="fine">{t('La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.')}</p>}
+      {storeShip === undefined && withShip.length > 1 && totalShip === undefined && <p className="fine">{t('La tienda puede combinar los portes. Revisa el envío conjunto en el resumen del pedido.')}</p>}
       {source === 'aliexpress' && selected.length > 0 && <p className="fine">{t('Los importes por artículo son orientativos. Comprueba el total con envío e importación en el checkout; un ahorro estimado no es una rebaja de impuestos garantizada.')}</p>}
       {unavailable > 0 && <p className="fine">{t(unavailable === 1 ? '{0} producto agotado en AliExpress queda fuera de la comparación.' : '{0} productos agotados en AliExpress quedan fuera de la comparación.', unavailable)}</p>}
       {check?.storeSelected !== undefined && check.storeSelected !== selected.length && <p className="warn" role="status">
