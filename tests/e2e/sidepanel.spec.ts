@@ -128,9 +128,30 @@ test('oferta manual solo gana con evidencia y costes completos', async ({ page }
   await manual.getByLabel(/Envío total/).fill('1');
   await manual.getByText('Guardar y recalcular').click();
   await expect(product.locator('.winner')).toContainText('9,99');
+  await expect(product.locator('.winner')).toContainText('example.org');
   await expect(product.getByText('Abrir opción')).toHaveAttribute('href','https://example.org/z');
   await manual.getByText('Quitar').click();
   await expect(product.locator('.winner')).toContainText('Sin opción confirmada');
+});
+
+test('URL individual necesita una referencia y la oferta manual detecta la tienda', async ({ page }) => {
+  await page.goto(panelUrl.split('?')[0]!);
+  const product = page.locator('.product');
+  await product.getByLabel('Producto', { exact: true }).fill('https://www.pccomponentes.com/sensor-demo');
+  await product.getByRole('button', { name: 'Buscar opción más barata' }).click();
+  await expect(product.locator('.winner')).toHaveCount(0);
+  await expect(product.getByLabel(/Nombre o modelo/)).toBeFocused();
+  await product.getByLabel(/Nombre o modelo/).fill('Sensor de prueba');
+  await product.getByText('Añadir oferta manual').click();
+  const manual = product.locator('.manual');
+  await manual.getByLabel('URL de la oferta').fill('https://www.ebay.es/itm/1234567890');
+  await manual.getByLabel('Título del anuncio').fill('Sensor de prueba');
+  await manual.getByLabel('Tienda').selectOption('amazon-es');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.getByText(/La tienda seleccionada no coincide/)).toBeVisible();
+  await manual.getByLabel('Tienda').selectOption('');
+  await manual.getByRole('button', { name: 'Guardar y recalcular' }).click();
+  await expect(manual.locator('.saved')).toContainText('eBay.es');
 });
 
 test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', async () => {
@@ -154,7 +175,7 @@ test('MV3 descomprimida arranca sin servidor y recalcula un carrito manual', asy
     await page.getByRole('tab', { name: /Productos/ }).click();
     const manual = page.locator('.line .manual').first();
     await manual.locator('summary').click();
-    await manual.getByLabel('URL de la oferta').fill('https://example.invalid/test');
+    await manual.getByLabel('URL de la oferta').fill('https://www.amazon.es/dp/B000DEMO01');
     await manual.getByLabel('Título del anuncio').fill('Placa ESP32-DevKitC V4');
     await manual.getByLabel('Marca').fill('Espressif');
     await manual.getByLabel('Modelo / MPN').fill('ESP32-DEVKITC-32E');

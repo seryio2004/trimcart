@@ -181,7 +181,19 @@ function parseCustomOffer(v: unknown, idx: number, retrievedAt: string): { offer
 
 const eu = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK EU'.split(' '));
 
-interface CatalogSearch extends Pick<Provider, 'search'> { enabled: boolean }
+interface CatalogSearch {
+  enabled: boolean;
+  search(line: CartLine, budget: {remaining: number}): Promise<{
+    offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'
+  }>;
+}
+// Estado observado de la consulta de catálogo por línea; no implica que la
+// oferta exista ni que se conozca el coste total.
+export interface AliQueryStatus {
+  status: ProviderStatus;
+  attempted: boolean;
+  skipped?: 'budget' | 'cooldown';
+}
 export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
   if (!isRecord(body) || !isRecord(body.snapshot) || !Array.isArray(body.snapshot.lines)) throw new HttpError(400, 'Carrito inválido');
   const snapshot = parseSnapshot(body.snapshot);
@@ -195,6 +207,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
     throw new HttpError(400, 'Fecha inválida');
   const asOf = isString(body.asOf, 40) ? new Date(body.asOf).toISOString() : now > snapshot.capturedAt ? now : snapshot.capturedAt;
   const offersByLine: Record<string, Offer[]> = Object.create(null);
+  const aliQueries: Record<string, AliQueryStatus> = Object.create(null);
   const approvedOffers: Record<string, string[]> = Object.create(null);
   const matching: Record<string, MatchRequirements> = Object.create(null);
   const coverage: Record<string, ProviderStatus> = Object.fromEntries(MARKETPLACES.map(m => [m.id,
@@ -225,6 +238,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
   const aliBudget = { remaining: 5 };
   for (const [i, line] of snapshot.lines.entries()) {
     const raw = body.snapshot.lines[i];
+    aliQueries[line.lineId] = { status: 'not-queried', attempted: false };
     const req: MatchRequirements = demo ? requirementsFor(line) ?? {} : {};
     if (Number.isSafeInteger(raw.packSize) && raw.packSize > 0) req.packSize = raw.packSize;
     if (['new','used','refurbished'].includes(raw.condition)) req.condition = raw.condition;
@@ -251,8 +265,11 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
       line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
       constraints.enabledMarketplaces.includes('aliexpress')) {
       const response = await ali.search(line, aliBudget);
+      aliQueries[line.lineId] = response.skipped
+        ? { status: 'not-queried', attempted: false, skipped: response.skipped }
+        : { status: response.status, attempted: response.status !== 'not-queried' };
       if (response.status !== 'not-queried') {
-        aliQueried = true;
+        aliQueried ||= !response.skipped;
         if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;
         candidates.push(...response.offers.map(o => ({ ...o, source: 'AliExpress API · catálogo' })));
       }
@@ -269,7 +286,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
   }
   const result = await optimize(snapshot, offersByLine, constraints, { rules, matching, approvedOffers, coverage, asOf, maxAlternativesPerMarketplace: manual.length + 3 });
   const label = [demo && SYNTHETIC, aliQueried && 'AliExpress API · catálogo', (!demo || extras.length) && 'MANUAL', queried && 'eBay Browse API (' + (ebay.env === 'production' ? 'live' : 'sandbox') + ')'].filter(Boolean).join(' · ');
-  return { label, snapshot, constraints, offersByLine, marketplaces: marketplaces(ebay), result };
+  return { label, snapshot, constraints, offersByLine, aliQueries, marketplaces: marketplaces(ebay), result };
 }
 
 export async function compareProduct(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
@@ -279,7 +296,7 @@ export async function compareProduct(body: unknown, ebay: Provider = offline, al
   const input = { ...p, title, lineId: 'single-1', selected: true, locked: false, quantity: p.quantity ?? 1,
     marketplaceId: p.marketplaceId ?? 'aliexpress', productId: p.productId ?? 'custom-product',
     url: p.url ?? 'https://www.aliexpress.com/' };
-  const { label, snapshot, offersByLine, marketplaces, result } = await analyze({
+  const { label, snapshot, offersByLine, aliQueries, marketplaces, result } = await analyze({
     ...body, snapshot: { lines: [input], capturedAt: body.asOf },
   }, ebay, ali);
   const line = snapshot.lines[0]!;
@@ -288,5 +305,5 @@ export async function compareProduct(body: unknown, ebay: Provider = offline, al
     ? { offer: best.selections[0].offer, totalCents: best.totalCents, status: best.status,
         ...(result.original.totalCents === undefined ? {} : { savingsCents: result.original.totalCents - best.totalCents }) }
     : null;
-  return { label, line, offers: offersByLine[line.lineId]!, cheapest, result, marketplaces };
+  return { label, line, offers: offersByLine[line.lineId]!, aliQueries, cheapest, result, marketplaces };
 }

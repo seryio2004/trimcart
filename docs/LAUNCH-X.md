@@ -1,94 +1,26 @@
-# X / Twitter Launch Thread — TrimCart (English · Non-Premium ≤ 280 chars/tweet)
+# Preparar la demo de TrimCart para X
 
-> **Tone:** Direct, builder-in-public, crisp observations, real measured numbers, zero corporate fluff, zero cringe hashtags, zero exaggerated claims. Every single tweet below is verified **≤ 280 characters** so it posts cleanly without X Premium.
+Esta secuencia enseña qué hace la versión instalable sin depender de un carrito real, credenciales o una tienda disponible. Los importes son del catálogo **SINTÉTICO**, no precios vigentes. No es una comprobación de las bases del reto.
 
----
+## Antes de grabar
 
-## Thread (6 tweets · ready to copy-paste)
+1. Descomprime el ZIP, abre `chrome://extensions`, activa **Modo desarrollador** y usa **Cargar descomprimida** sobre la carpeta que contiene `manifest.json`.
+2. En un perfil de prueba, sin carrito ni datos personales, pulsa el icono en una pestaña web normal. Comprueba que indica **Solo navegador**; para esta toma no se usa un servidor.
+3. Ensaya una vez. Mantén visibles el origen de los datos y la moneda. Evita capturar pestañas, favoritos o notificaciones personales.
 
-### Tweet 1 (Hook + 20s native video — NO external link here so X doesn't throttle reach)
-```text
-eu customs now charges ~€6.05 per category on AliExpress orders under €150.
+## Una toma de unos 20 segundos
 
-my €108 electronics cart had €36.30 in import fees.
+| Tiempo | Acción | Qué debe poder leer quien vea el vídeo |
+|---|---|---|
+| 0–5 s | Pulsa **Usar carrito de ejemplo**. | Etiqueta **SINTÉTICO** y resumen de la cesta. |
+| 5–10 s | Enseña **Mejor combinación** y abre **Productos**. | El total es una estimación; la herramienta propone cambios, no compra por ti. |
+| 10–16 s | Abre **Producto individual**. Introduce `BME280`, marca **Catálogo SINTÉTICO** y pulsa **Buscar opción más barata**. | Modelo y origen de la comparación. |
+| 16–20 s | Detente en el resultado, sin abrir la tienda. | **3,80 €** en este ejemplo. No es un precio en directo. |
 
-so I built TrimCart: an open-source Chrome extension + MCP server that cuts your cart cost in 1 click.
+Si no aparece el importe o la etiqueta, repite el ensayo antes de grabar. En las comparaciones normales, un porte desconocido no equivale a envío gratis. Para una URL manual hay que añadir el nombre o modelo; pegarla no lee la ficha.
 
-demo below:
-```
-*(265 chars)*
+## Texto sugerido en inglés (borrador)
 
-### Tweet 2 (The real checkout discovery — concrete proof)
-```text
-the crazy part I found testing live checkout in Spain:
+> I built TrimCart to compare a cart or a single product without treating unknown shipping as free. Here it is running in Chrome with a sample cart and no server. The €3.80 sensor result uses synthetic offers, not live prices.
 
-2× BME280 sensors from 2 sellers: €12.09 in import fees (€16.71 total)
-2× BME280 from the SAME listing: €6.04 in fees (€10.41 total)
-
-same exact sensor. 38% cheaper just by not splitting sellers.
-```
-*(265 chars)*
-
-### Tweet 3 (Why it's NOT an LLM wrapper)
-```text
-I didn't let an LLM do the math.
-
-LLMs confuse an ESP8266 with an ESP32, assume you have Prime, and break shipping totals.
-
-the core engine is deterministic TypeScript in integer cents. missing shipping is never €0. beam search handles big carts in ms.
-```
-*(265 chars)*
-
-### Tweet 4 (Same engine for Chrome + AI agents via MCP)
-```text
-same engine runs in two places:
-
-1. Chrome MV3 extension — reads your real AliExpress Spain cart, flags import fees, lets you pull EU alternatives (AliExpress EU, eBay EU, Amazon, PcComponentes) or capture any tab in 1 click.
-2. stdio MCP server for Claude & Cursor.
-```
-*(274 chars)*
-
-### Tweet 5 (Privacy & radical transparency — builds huge trust on X)
-```text
-privacy rules I refused to break:
-
-- minimal MV3 permissions (activeTab only)
-- zero cookies, zero scraping, never touches checkout or payments
-- MIT open source
-
-if we enable affiliate links later, it costs you €0 extra and just pays for the API cache server.
-```
-*(270 chars)*
-
-### Tweet 6 (Links + CTA)
-```text
-code is live on GitHub (MIT):
-https://github.com/seryio2004/trimcart
-
-landing + Chrome Web Store link going live next.
-
-what EU store should we add an adapter for next?
-```
-*(172 chars)*
-
----
-
-## Alternative Hook (if you prefer the pure AI/dev angle for Tweet 1)
-```text
-I asked an LLM to optimize my AliExpress cart.
-
-it swapped an ESP32 for an ESP8266 and hallucinated free shipping.
-
-so I built TrimCart: a deterministic TypeScript optimizer that runs as both a Chrome extension and an MCP server.
-
-real EU cart savings in 20s:
-```
-*(270 chars)*
-
----
-
-## Pre-publish checklist
-- [ ] Attach the final 20 s native MP4 video to Tweet 1 (never put the GitHub link in Tweet 1).
-- [ ] Double-check `git status` has zero `.env` or secrets tracked.
-- [ ] Keep affiliate disclosure transparent on the landing and README.
-- [ ] Post around 10:00–12:00 CET or 16:00–18:00 CET (peak EU + US tech overlap).
+Enlace opcional al código: <https://github.com/seryio2004/trimcart>. No presentes un recargo observado en un checkout concreto como impuesto universal, ni atribuyas a la demo un ahorro real. Los proveedores en directo y el servidor MCP son funciones aparte; no hacen falta para esta grabación.

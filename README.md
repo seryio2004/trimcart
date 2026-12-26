@@ -29,6 +29,8 @@ npm run build
 3. Fija TrimCart en la barra de Chrome. Pulsa el icono en una pestaña web normal para abrir el panel.
 4. Comprueba que aparece **Solo navegador**. Pulsa **Usar carrito de ejemplo**. Deberías ver propuestas, un total en euros y el origen **SINTÉTICO**.
 
+[Guion de 20 segundos para grabar la demo con datos sintéticos](docs/LAUNCH-X.md).
+
 Para actualizar una instalación desde el código, recompila, pulsa **Recargar** en la tarjeta de TrimCart y vuelve a abrir el panel. Para distribuir una copia local ejecuta `npm run package`. El ZIP contiene únicamente la extensión. La API y el MCP necesitan el repositorio y las dependencias instaladas.
 
 ## Solo navegador

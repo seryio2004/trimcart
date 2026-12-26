@@ -18,6 +18,11 @@ function amount(form: FormData, key: string) {
   if (!Number.isSafeInteger(cents)) throw new Error('El importe es demasiado grande.');
   return { [key]: cents };
 }
+// Keep manual entries associated with their actual shop when the user simply pastes a URL.
+function shopForHost(host: string) {
+  const domains: Record<string, string> = { 'amazon.es': 'amazon-es', 'ebay.es': 'ebay-es', 'pccomponentes.com': 'pccomponentes', 'aliexpress.com': 'aliexpress' };
+  return Object.entries(domains).find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1];
+}
 function identity(form: FormData) {
   const pack = field(form, 'pack');
   const condition = field(form, 'condition') as ManualOffer['condition'];
@@ -107,14 +112,17 @@ export function Manual({ offers, change }: { offers: ManualOffer[]; change: (nex
         const url = new URL(field(f,'url'));
         if (!listingUrl(url.href)) throw new Error('Pega el enlace HTTPS de una ficha de producto.');
         const shipFrom = field(f,'origin');
-        change([...offers, { ...identity(f), marketplaceId: field(f,'store') || url.hostname, title: field(f,'title'),
+        const detected = shopForHost(url.hostname);
+        const selected = field(f,'store');
+        if (detected && selected && detected !== selected) throw new Error('La tienda seleccionada no coincide con el enlace. Elige Detectar por enlace.');
+        change([...offers, { ...identity(f), marketplaceId: selected || detected || url.hostname, title: field(f,'title'),
           url: url.origin + url.pathname, ...(shipFrom ? { shipFrom } : {}), conditions: f.has('prime') ? ['amazon-prime'] : [] }]);
         event.currentTarget.reset(); setError(''); setCaptured('');
       } catch (e) { setError((e as Error).message); }
       event.currentTarget.closest('details')?.scrollIntoView({ block: 'start' });
     }}>
-      <label>Tienda<select name="store"><option value="amazon-es">Amazon.es</option><option value="pccomponentes">PcComponentes</option>
-        <option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option><option value="">Otra (dominio del enlace)</option></select></label>
+      <label>Tienda<select name="store"><option value="">Detectar por enlace</option><option value="amazon-es">Amazon.es</option><option value="pccomponentes">PcComponentes</option>
+        <option value="aliexpress">AliExpress</option><option value="ebay-es">eBay.es</option></select></label>
       <label>URL de la oferta<input type="url" required name="url" placeholder="https://" /></label>
       <label>Título del anuncio<input required name="title" /></label>
       <Fields />
@@ -181,8 +189,9 @@ export function Product({ settings, connected }: { settings: Settings; connected
       const example = demo && !hasDetails && DEMO_LINES.find(l => [l.title, l.mpn].some(v => v?.toLowerCase() === value.toLowerCase()));
       const url = /^https?:\/\//i.test(value) ? new URL(value) : undefined;
       if (url && (url.protocol !== 'https:' || url.username || url.password)) throw new Error('Usa un enlace público HTTPS.');
+      if (url && !field(f, 'reference')) throw new Error('Añade el nombre o modelo: pegar una URL no lee la ficha.');
       const product: CompareProductRequest['product'] = example ? { ...example, quantity: 1 } :
-        { title: url ? field(f,'reference') || 'Producto por URL' : value,
+        { title: url ? field(f,'reference') : value,
           ...(url ? { url: url.origin + url.pathname } : {}), ...(/^\d{8,14}$/.test(value) ? { gtin: value } : {}), ...identity(f) };
       const response = await api.compareProduct(activeApi(settings), { product, customOffers, demo, constraints: settings.constraints });
       if (id === version.current) { setData(response); connected(!response.offline); }
@@ -205,7 +214,7 @@ export function Product({ settings, connected }: { settings: Settings; connected
           const u = new URL(tab.url); setQuery(u.origin + u.pathname);
         } else setError('Abre una ficha de AliExpress y pulsa el icono de la extensión, o pega la URL.');
       }}>Usar pestaña actual</button>}
-      {/^https?:/i.test(query) && <label>Nombre o modelo (no leemos la ficha)<input name="reference" /></label>}
+      {/^https?:/i.test(query) && <label>Nombre o modelo (no leemos la ficha)<input name="reference" required /></label>}
       <details><summary>Identificación, variante y precio de partida</summary>
         <small>Indica el GTIN o la marca y el modelo (MPN). Comprueba que coincidan el pack y el estado en ambos anuncios.</small>
         <Fields />
