@@ -15,6 +15,9 @@ TrimCart compara una cesta de AliExpress España o un producto individual en eur
 | Consultar desde un asistente la última cesta del panel | [MCP con puente](#mcp-con-puente-a-chrome) | `--extension` y conexión en el panel |
 | Comparar productos que das al asistente sin abrir Chrome | [MCP independiente](#mcp-independiente) | Cliente MCP por stdio |
 
+> **¿Necesito claves de API hoy?** En **Solo navegador** no necesitas claves ni servidor para leer tu cesta de AliExpress, capturar fichas en 1 clic o comparar ofertas manuales. **Hoy**, para la búsqueda automática en los catálogos de AliExpress (y eBay), **sí es necesario** solicitar tus propias claves de API y levantar la API local.  
+> **★ Meta — 100 estrellas en GitHub:** si el repositorio llega a **100 ★**, me plantearé subir TrimCart a la Chrome Web Store y alojar la API en mi servidor para que nadie tenga que solicitar su propia API de AliExpress.
+
 ## Instalar la extensión
 
 Usa Chrome de escritorio 116 o superior. Si ya tienes **`comparador-precios-extension.zip`**, descomprímelo en una carpeta permanente y salta al paso 1. Para usar solo ese paquete no necesitas Node.js.
