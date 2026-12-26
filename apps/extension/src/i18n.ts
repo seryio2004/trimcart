@@ -1,5 +1,7 @@
 // El texto español es la clave. TypeScript rechaza claves sin traducción inglesa.
 const EN = {
+  'Diagnóstico de la fila': 'Row diagnostics',
+  'Solo indicadores técnicos. Selecciona el texto y cópialo para soporte. No se envía automáticamente.': 'Technical indicators only. Select the text and copy it for support. Nothing is sent automatically.',
   'Buscar alternativa · Búsqueda asistida; confirma variante, vendedor y origen': 'Find an alternative · Assisted search; confirm variant, seller and origin',
   'Sin referencia comercial segura. Abre la tienda y escribe solo tu búsqueda de producto.': 'No safe product reference. Open the store and enter only your product search.',
   'Detalle eBay': 'eBay details',

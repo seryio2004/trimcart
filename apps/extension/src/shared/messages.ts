@@ -7,7 +7,7 @@ export type Request = { type: 'capture-cart' } | { type: 'capture-offer' };
 
 export type CaptureResponse =
   | { ok: true; snapshot: CartSnapshot; source: 'fixture' | 'aliexpress' }
-  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string };
+  | { ok: false; reason: 'no-tab' | 'not-a-cart' | 'empty' | 'incomplete' | 'too-large' | 'assisted' | 'no-permission' | 'error'; detail?: string; diagnostic?: string };
 
 export type OfferCaptureResponse =
   | { ok: true; offer: CapturedOffer }

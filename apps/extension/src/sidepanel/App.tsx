@@ -18,7 +18,7 @@ type Phase =
   | { kind: 'capturing' }
   | { kind: 'analyzing' }
   | { kind: 'ready' }
-  | { kind: 'problem'; title: string; body: string; action?: 'demo' | 'retry' };
+  | { kind: 'problem'; title: string; body: string; diagnostic?: string; action?: 'demo' | 'retry' };
 
 type View = 'plans' | 'products' | 'settings';
 
@@ -200,7 +200,7 @@ export function App() {
       if (!response.ok) {
         if (base) void api.clearOptimizedCart(base);
         const p = CAPTURE_PROBLEMS[response.reason];
-        setPhase({ kind: 'problem', ...p, body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + p.body : p.body, action: 'demo' });
+        setPhase({ kind: 'problem', ...p, ...(response.reason === 'incomplete' && response.diagnostic ? { diagnostic: response.diagnostic } : {}), body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + p.body : p.body, action: 'demo' });
         return;
       }
       start(response.snapshot, response.source);
@@ -279,6 +279,12 @@ export function App() {
           <div className="problem" role="alert">
             <strong>{phase.title}</strong>
             <p>{phase.body}</p>
+            {phase.diagnostic && <details>
+              <summary>{t('Diagnóstico de la fila')}</summary>
+              <p>{t('Solo indicadores técnicos. Selecciona el texto y cópialo para soporte. No se envía automáticamente.')}</p>
+              <textarea aria-label={t('Diagnóstico de la fila')} readOnly rows={6} value={phase.diagnostic}
+                onFocus={event => event.currentTarget.select()} />
+            </details>}
             {phase.action === 'retry' && snapshot && <button className="link" onClick={() => void analyze(snapshot, locked, settings)}>{t('Reintentar')}</button>}
           </div>
         )}

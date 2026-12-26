@@ -299,3 +299,4 @@ legend { padding: 0; margin-bottom: 6px; }
 .review details { border: 0; }
 .cart-total { margin-top: 10px; }
 .cart-total summary, .review summary { color: var(--accent); }
+.problem textarea { width: 100%; box-sizing: border-box; resize: vertical; font: 13px/1.4 monospace; }

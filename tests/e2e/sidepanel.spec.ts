@@ -466,7 +466,29 @@ test('SINTÉTICO · captureAliExpressCart distingue tiendas dentro de una agrupa
     ['111', 2, true], ['222', 5, true], [undefined, 1, false], ['444', 1, true],
   ]);
   await page.locator('.comet-v2-input-number-input').nth(1).fill('');
-  expect(await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS)).toEqual({ kind: 'incomplete', issue: 'quantity', row: 2 });
+  expect(await page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS)).toMatchObject({ kind: 'incomplete', issue: 'quantity', row: 2,
+    diagnostic: expect.stringContaining('row=2/4 qty=empty controls=1') });
+});
+
+test('SINTÉTICO · B-01 bloquea la fila 12 sin exponer texto, URL ni cantidad inválida', async ({ page }) => {
+  const valid = '<div class="cart-product"><input class="comet-v2-input-number-input" value="2"></div>';
+  await page.setContent(`<div class="cart-wrap"><div class="cart-list">${valid.repeat(11)}
+    <div class="cart-product"><a class="cart-product-name-title" href="https://es.aliexpress.com/item/999999.html">PRIVADO</a>
+    <div class="cart-product-checkbox"><input type="checkbox" disabled></div></div></div></div>`);
+  const capture = () => page.evaluate(captureAliExpressCart, ALIEXPRESS_SELECTORS);
+  expect(await capture()).toEqual({ kind:'incomplete', issue:'quantity', row:12,
+    diagnostic:'B01-v1 row=12/12 qty=missing controls=0 qtyBox=0 rowBox=1 selection=unchecked disabled=1 item=1 price=0 sku=0 group=0 nested=0' });
+  await page.locator('.cart-product').last().evaluate(el => {
+    el.insertAdjacentHTML('beforeend','<input class="comet-v2-input-number-input" value="PRIVADO" hidden>');
+    el.querySelector('input')!.checked = true;
+  });
+  expect(await capture()).toEqual({ kind:'incomplete', issue:'quantity', row:12,
+    diagnostic:'B01-v1 row=12/12 qty=invalid controls=1 qtyBox=0 rowBox=1 selection=checked disabled=1 item=1 price=0 sku=0 group=0 nested=0' });
+  await page.locator('.cart-product').last().evaluate(el => el.querySelectorAll('input')[1]!.value = '3');
+  const recovered = await capture();
+  if (recovered.kind !== 'ok') throw Error(recovered.kind);
+  expect(recovered.lines).toHaveLength(12);
+  expect(recovered.lines[11]).toMatchObject({ quantity:3, selected:true });
 });
 
 test('SINTÉTICO · captureProductOffer lee EUR y exige un destino ES para los portes', async ({ page }) => {
@@ -729,4 +751,30 @@ for (const locale of ['es-ES','en-US']) test.describe(`PcComponentes · ${locale
     const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('settings.v2')??'null'));
     expect(persisted.constraints.enabledMarketplaces).not.toContain('pccomponentes');
   });
+});
+
+test('SINTÉTICO · B-01 permite copiar el diagnóstico y lo descarta al reintentar', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('settings.v2', JSON.stringify({ apiEnabled:false }));
+    let first = true;
+    Object.assign(window, { chrome: {
+      windows: { getCurrent: async () => ({ id:5 }) },
+      storage: { session: { get:async () => ({}), onChanged:{ addListener:()=>{}, removeListener:()=>{} } } },
+      runtime: { id:'SINTETICO', sendMessage:async () => {
+        if (!first) return { ok:false, reason:'empty' };
+        first = false;
+        return { ok:false, reason:'incomplete', diagnostic:'B01-v1 row=12/12 qty=missing' };
+      } },
+    } });
+  });
+  await page.goto(panelUrl.split('?')[0]!);
+  const retry = page.getByRole('button', {name:'Optimizar cesta', exact:true});
+  await retry.click();
+  await page.locator('.problem summary').click();
+  const code = page.locator('.problem textarea');
+  await expect(code).toHaveValue('B01-v1 row=12/12 qty=missing');
+  await code.focus();
+  expect(await code.evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe('B01-v1 row=12/12 qty=missing'.length);
+  await retry.click();
+  await expect(code).toHaveCount(0);
 });

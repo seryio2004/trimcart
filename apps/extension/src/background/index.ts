@@ -35,7 +35,8 @@ async function capture(): Promise<CaptureResponse> {
       const detail = result.issue === 'quantity' && Number.isInteger(result.row) && result.row! >= 1 && result.row! <= 50
         ? t('No se pudo leer una cantidad válida en la línea {0}.', result.row!)
         : result.issue === 'no-rows' ? t('Todavía no se encontraron líneas comerciales en la cesta.') : undefined;
-      return { ok: false, reason: 'incomplete', ...(detail ? { detail } : {}) };
+      return { ok: false, reason: 'incomplete', ...(detail ? { detail } : {}),
+        ...(result.diagnostic ? { diagnostic: result.diagnostic } : {}) };
     }
     if (result.kind === 'empty' || result.kind === 'too-large') return { ok: false, reason: result.kind };
     if (result.kind !== 'ok') return { ok: false, reason: 'not-a-cart' };

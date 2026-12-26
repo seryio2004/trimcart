@@ -23,6 +23,7 @@ function mockAliExpressDom(opts: {
 }) {
   const makeEl = (text: string, attrs: Record<string, string> = {}, extra: Record<string, unknown> = {}) => ({
     textContent: text,
+    getClientRects: () => [{}],
     getAttribute: (name: string) => attrs[name] ?? null,
     ...extra,
   });
@@ -43,6 +44,7 @@ function mockAliExpressDom(opts: {
       querySelectorAll: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? groupLinks : [],
     } : null;
     return {
+      getClientRects: () => [{}],
       querySelectorAll: (sel: string) => sel === ALIEXPRESS_SELECTORS.storeLink ? rowLinks : [],
       closest: (sel: string) => (sel === ALIEXPRESS_SELECTORS.shopGroup ? shopNode : null),
       querySelector: (sel: string) => {

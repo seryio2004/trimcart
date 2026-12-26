@@ -34,7 +34,7 @@ export interface AliExpressSelectors {
 export type CaptureResult =
   | { kind: 'ok'; market: string; lines: RawLine[] }
   | { kind: 'empty' | 'too-large' }
-  | { kind: 'incomplete'; issue?: 'no-rows' | 'quantity'; row?: number }
+  | { kind: 'incomplete'; issue?: 'no-rows' | 'quantity'; row?: number; diagnostic?: string }
   | { kind: 'not-a-cart' };
 
 export interface RawLine {
@@ -171,11 +171,26 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
 
     const qtyEl = el.querySelector(s.quantity) as HTMLInputElement | null;
     const qtyRaw = (qtyEl?.value ?? qtyEl?.getAttribute('value') ?? '').trim();
-    if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) return { kind: 'incomplete', issue: 'quantity', row: index + 1 };
-    const quantity = Number(qtyRaw);
-
     const cbEl = el.querySelector(s.checkbox) as HTMLInputElement | null;
-    const selected = cbEl ? Boolean(cbEl.checked) : Boolean(el.querySelector(s.checkboxChecked));
+    const checkedMarker = Boolean(el.querySelector(s.checkboxChecked));
+    const selected = cbEl ? Boolean(cbEl.checked) : checkedMarker;
+    if (!/^[1-9]\d{0,2}$/.test(qtyRaw)) {
+      // Only fixed codes, structural counts and flags. No DOM text, IDs, URLs or raw values.
+      const state = !qtyEl ? 'missing' : !qtyRaw ? 'empty' : 'invalid';
+      const selection = cbEl ? (cbEl.checked ? 'checked' : 'unchecked') : (checkedMarker ? 'marker' : 'unknown');
+      const diagnostic = [
+        'B01-v1', 'row=' + (index + 1) + '/' + rows.length, 'qty=' + state,
+        'controls=' + el.querySelectorAll(s.quantity).length,
+        'qtyBox=' + Number(!!qtyEl?.getClientRects().length),
+        'rowBox=' + Number(!!el.getClientRects().length),
+        'selection=' + selection, 'disabled=' + Number(!!cbEl?.disabled),
+        'item=' + Number(!!productMatch), 'price=' + Number(!!el.querySelector(s.price)),
+        'sku=' + Number(!!el.querySelector(s.sku)), 'group=' + Number(!!el.closest(s.shopGroup)),
+        'nested=' + Number(!!el.parentElement?.closest(s.line)),
+      ].join(' ');
+      return { kind: 'incomplete', issue: 'quantity', row: index + 1, diagnostic };
+    }
+    const quantity = Number(qtyRaw);
 
     const line: RawLine = {
       lineId: `${productId}-${sellerId ?? 'sin-tienda'}-${index + 1}`,
