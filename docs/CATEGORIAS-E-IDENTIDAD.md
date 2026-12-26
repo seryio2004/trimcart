@@ -1,6 +1,8 @@
 # TrimCart: un mismo producto, distintas categorías
 **26 de diciembre de 2026 · Nota técnica y plan de validación**
 
+**AliExpress en vivo:** 13 anuncios consultados con tipo fiscal devuelto para España: 13 al 21 %. Se observaron ramas comerciales distintas, no dos códigos aduaneros ni dos tipos del mismo producto. [Datos, controles y límites en §7](#7-comprobación-directa-con-la-api-de-aliexpress-26122026).
+
 ## 1. Qué interesa realmente
 Encontrar el mismo SKU u otro artículo realmente equivalente, con menor coste total. La etiqueta de una tienda no acredita identidad ni cambia por sí sola el arancel.
 
@@ -70,3 +72,37 @@ Son fichas de un archivo independiente, no una captura directa y simultánea del
 La [API de afiliación de AliExpress](https://developer.alibaba.com/docs/api.htm?apiId=45803) documenta product_id, shop_id, first_level_category_id y second_level_category_id y precios por destino, pero el esquema público no ofrece HS/NC/TARIC ni desglose de importación por variante. Puede corroborar etiquetas comerciales si devuelve ambos IDs, no acreditar el tratamiento fiscal por sí sola. La [AEAT, novedades del comercio electrónico](https://sede.agenciatributaria.gob.es/Sede/en_gb/aduanas/novedades/2026/abril/30/novedades-comercio-electronico-1-julio.html) explica que artículos con clasificación, descripción y, cuando corresponda, origen comunes pueden agruparse en una línea declarada. Por tanto dos líneas cobradas no implican necesariamente dos códigos diferentes. La guía de la [Comisión Europea de octubre de 2026](https://taxation-customs.ec.europa.eu/document/download/053e5b4e-f0be-4f20-9a23-3e3b659a6676_en?filename=Guidance_5_October_2026.pdf) contempla el arancel temporal de 3 € y la tasa de tramitación de 2 € por línea; 6,05 € es aritméticamente compatible con (3 + 2) × 1,21, sin que eso identifique los códigos ni establezca el régimen concreto del ensayo T2/T3.
 
 **Siguiente control:** comparar el mismo SKU exacto A (una unidad), B (una unidad) y A de nuevo, sin pagar; después, AA (dos unidades de A) y AB (una de cada) en el mismo contexto permitido de observación. Si vendedor/origen, promoción, transporte, agrupación declarada o variante difieren, registrarlos como confusores. Conservar capturas del importe de cada concepto sin datos personales. Solo una clasificación fiscal/código declarado corroborado en documentación legítima de cada oferta puede afirmar que los dos grupos de impuestos son distintos; una diferencia de importe estable solo acredita dos cotizaciones. No se recomienda alterar declaraciones, categorías o códigos ni comprar para realizar el ensayo.
+
+## 7. Comprobación directa con la API de AliExpress (26/12/2026)
+
+**Resultado: categorías comerciales distintas, mismo `tax_rate` en la muestra BME/BMP. Ninguna prueba de dos clasificaciones aduaneras para una unidad idéntica.** Se consultó el [método oficial de detalle](https://developer.alibaba.com/docs/api.htm?apiId=48595) con los dos candidatos archivados de §6 y dos controles, sin restringir los campos (`fields` omitido), destino ES, moneda EUR e idioma ES. El servidor de AliExpress contestó a las 12:34:55 UTC: HTTP 200, `resp_code=200`, tres filas de cuatro. No se usaron carritos, cuentas de comprador ni pedidos. Los precios son precios de catálogo, **no** cotizaciones finales.
+
+| Anuncio en AliExpress | Comercio y variante ofertada | Categorías comerciales (nivel 1 / 2) | Precio catálogo | `tax_rate` |
+|---|---|---|---:|---:|
+| [1005008728942141](https://www.aliexpress.com/item/1005008728942141.html) | Tienda `1102297373` · SKU `12000046421167251` | Componentes y suministros electrónicos / Componentes activos (`502/4001`) | 1,20 € | 0,21 |
+| [1005007046158154](https://www.aliexpress.com/item/1005007046158154.html) | Tienda `1103727637` · SKU `12000039209620645` | Componentes y suministros electrónicos / Componentes activos (`502/4001`) | 15,79 € | 0,21 |
+| [1005013043359073](https://www.aliexpress.com/item/1005013043359073.html) | Tienda `1105072728` · SKU `12000060156020258` | Informática y oficina / Componentes de ordenadores (`7/200001076`) | 2,24 € | 0,21 |
+
+No apareció `1005001827244148` (Herramientas en el archivo); una omisión en este canal no demuestra retirada ni inexistencia. En los datos de detalle sí estaban `sku_id` y `tax_rate`, además de los dos niveles comerciales, vendedor y precio. La [ficha pública del método](https://developer.alibaba.com/docs/api.htm?apiId=48595) describe `country` como destino para disponibilidad y precio según la política fiscal. **Lo observado en respuestas reales importa más que asumir que la tabla publicada enumera todos sus campos.** El 0,21 es compatible con el IVA general español: no es un HS, una base imponible, una línea de declaración ni el cargo fijo de importación.
+
+Ninguna de las tres filas traía GTIN, MPN verificable, selección material de variante (BME frente a BMP), origen, código HS/NC/TARIC ni desglose por línea de importación. Un `sku_id` identifica una opción del anuncio, no es una referencia universal de fabricante. Precio, fotos o títulos similares no acreditan el mismo artículo. Dos anuncios dicen BME/BMP en el propio título; no adjudicar a ambos un BME280 exacto ni equipararlos con la ficha BME280. El resultado actual no demuestra la hipótesis, pero tampoco descarta que exista otro caso documentable.
+
+**Contraste específico del checkout histórico:** a las 12:38 UTC se añadió a la consulta `1005007306812689`, segundo anuncio de T3 según [discovery.md, §8.1](https://github.com/seryio2004/trimcart/blob/main/docs/discovery.md#81-resultados-medidos-eur). El lote de cinco devolvió las mismas tres filas. Una petición independiente solo para este ID y el de Herramientas, `1005001827244148`, devolvió HTTP 200 / código 200, **cero filas**. Por tanto no se compararon los tipos fiscales actuales de los dos anuncios concretos del T3. Sus 6,05 € de diferencia histórica no validan ni un cambio de tipo ni un cambio de código. Los SKU largos de la tabla se han conservado como cadenas a partir del JSON original para evitar el redondeo de enteros en JavaScript.
+
+### Controles con búsquedas específicas
+
+[API oficial de búsqueda](https://developer.alibaba.com/docs/api.htm?apiId=45803), `ship_to_country=ES`, EUR, idioma ES, primera página de cinco resultados, sin seleccionar campos. Tres consultas, no un muestreo aleatorio del catálogo:
+
+| Búsqueda (UTC) | Resultado del proveedor | Qué hay realmente |
+|---|---|---|
+| `Adafruit BME280 2652` (12:35:25) | HTTP 200, código de negocio 405: “The result is empty” | Cero filas; no prueba que no se venda. |
+| `Raspberry Pi Pico 2 W` (12:36:48) | HTTP 200 / 200, 5 filas, todas `tax_rate=0.21` | Tres ramas: Informática/componentes (`7/200001076`), Electrónica/componentes activos (`502/4001`), Electrónica de consumo/accesorios (`44/629`). Hay un anuncio multivariante y accesorios: cable de cámara, adaptador GPIO, kit y cable HDMI. No son cinco Pico 2 W equivalentes. |
+| `DS18B20 TO-92` (12:37:51) | HTTP 200 / 200, 5 filas, todas `tax_rate=0.21` | Todas en `502/4001`. Hay anuncios de 5, 10, 100 unidades y opciones variables. Ni el encapsulado ni el título acreditan autenticidad, fabricante o igualdad de unidades. |
+
+**IDs reproducibles, en orden de respuesta:** Pico: `1005009497986080`, `1005002890682924`, `1005013832654138`, `1005013847346558`, `1005012673548919`. DS18B20: `1005008556386994`, `1005008548526253`, `1005012791719175`, `1005006127322705`, `1005006220343794`.
+
+**Resultado agregado:** 13 anuncios distintos con tipo devuelto (3 de detalle y 10 de búsquedas): **13 de 13, 0,21; cero pares verificados del mismo producto con distinto tipo o código fiscal**. No extrapolar al catálogo completo. Que coincida el porcentaje no demuestra que coincida el HS; son variables diferentes.
+
+**Qué cerraría la pregunta.** Dos documentos ya existentes y anonimizados del vendedor, transportista o aduana, ligados a cada oferta/variante del mismo producto y a envíos comparables, con su código declarado y línea. Una factura con tipos de IVA distintos probaría una diferencia de IVA facturado (no de código aduanero). Conviene comprobar que los códigos correspondan al mismo sistema y fecha y si ambos son correctos antes de hablar de tratamiento fiscal legal distinto. AliExpress [distingue el código aduanero en la documentación logística](https://developer.alibaba.com/docs/api.htm?apiId=58035) de la categoría de catálogo; el ejemplo de la documentación **no** acredita códigos de ninguno de estos anuncios. No se invocó esa operación logística. No se recomienda comprar ni modificar declaraciones para probarlo.
+
+**Para la demo:** se puede enseñar la diferencia histórica de gastos **observada** en T2/T3. No se debe anunciar “el mismo artículo paga distinto impuesto porque cambia de categoría” ni convertir 6,05 € en ahorro automático.
