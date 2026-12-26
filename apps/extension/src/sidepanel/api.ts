@@ -1,5 +1,6 @@
 import { analyze, compareProduct, type AliQueryStatus } from '../../../api/src/comparison';
 import type { ManualTotal } from '../../../api/src/manual-total';
+import type { AliBatchSummary } from '../../../api/src/ali-batches';
 import type { Reviews } from './CartReview';
 import { demoSnapshot } from '../../../api/src/catalog';
 import type { CapturedCartLine } from '../shared/messages';
@@ -10,6 +11,7 @@ export interface AnalyzeResponse {
   sharedWithMcp?: boolean;
   skippedAliLines?: string[];
   aliQueries?: Record<string, AliQueryStatus>;
+  aliBatch?: AliBatchSummary;
   offline?: boolean;
   label: string;
   snapshot: CartSnapshot;
@@ -103,14 +105,20 @@ export const api = {
   health: (base: string) => call<{ ok: boolean; mode: string }>(base, '/health'),
   demoCart: async () => demoSnapshot(),
   analyze(base: string | undefined, snapshot: CartSnapshot, constraints: Partial<UserConstraints>, customOffers: ManualOffer[] = [], demo = true,
-    reviews: Reviews = new Map(), manualTotal?: ManualTotal, priorityLineId?: string) {
+    reviews: Reviews = new Map(), manualTotal?: ManualTotal, priorityLineId?: string, aliBatchId?: string) {
     // Los portes leídos por línea pueden ser compartidos. Solo los del formulario
     // manual acreditan que precio + envío cubren el total del pedido.
     const lines = snapshot.lines.map(({ shippingCents: _observed, ...line }: CapturedCartLine) => {
       const shippingCents = reviews.get(line.lineId)?.shippingCents;
       return shippingCents === undefined || line.importDutyNotice ? line : { ...line, shippingCents };
     });
-    const body = { snapshot: { ...snapshot, lines }, constraints, customOffers, demo, manualTotal, priorityLineId };
+    const body = { snapshot: { ...snapshot, lines }, constraints, customOffers, demo, manualTotal, priorityLineId,
+      ...(base && !demo ? { aliBatch: true } : {}), ...(aliBatchId ? { aliBatchId } : {}) };
+    if (aliBatchId) {
+      if (!base) return Promise.reject(new ApiError('El servidor de la tanda no está conectado.', true));
+      // Una continuación nunca puede degradarse a un cálculo local ni perder en silencio su contexto.
+      return post<AnalyzeResponse>(base, '/api/analyze', body).then(data => ({ ...data, offline: false }));
+    }
     return withFallback<AnalyzeResponse>(base ? () => post(base, '/api/analyze', body) : undefined, () => analyze(body));
   },
   compareProduct: (base: string | undefined, body: CompareProductRequest) =>

@@ -1,6 +1,7 @@
 import type { CartLine, Offer } from '@cp/core';
 import type { analyze } from './comparison';
 import { productLink } from './winners';
+import type { AliBatchSummary } from './ali-batches';
 
 // Vista mínima de una selección, no una copia del DOM ni del cuerpo de petición.
 // El agente recibe únicamente referencias comerciales de líneas seleccionadas.
@@ -20,13 +21,14 @@ function candidateIdentity(offer: Offer, index: number) {
     url: productLink(direct), requiresReview: true as const };
 }
 
-export function cartEvidence(data: Awaited<ReturnType<typeof analyze>>) {
+export function cartEvidence(data: Awaited<ReturnType<typeof analyze>>, batch?: AliBatchSummary) {
   return {
     label: data.label,
     fiscalLevel: 'C' as const,
     market: data.snapshot.market,
     capturedAt: data.snapshot.capturedAt,
     coverage: data.result.original.coverage,
+    ...(batch ? { aliBatch: { expiresAt: batch.expiresAt, total: batch.total, consulted: batch.consulted, successful: batch.successful, errors: batch.errors, remaining: batch.remaining, otherNotQueried: batch.otherNotQueried, requestsThisBatch: batch.requestsThisBatch, cooldown: batch.cooldown, resumeAfter: batch.resumeAfter } } : {}),
     lines: data.snapshot.lines.filter(line => line.selected).map(line => ({
       original: { ...lineIdentity(line), locked: line.locked || data.constraints.lockedLineIds.includes(line.lineId),
         packSize: data.matchRequirements[line.lineId]?.packSize, condition: data.matchRequirements[line.lineId]?.condition },

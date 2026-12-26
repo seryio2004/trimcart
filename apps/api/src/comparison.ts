@@ -182,12 +182,15 @@ function parseCustomOffer(v: unknown, idx: number, retrievedAt: string): { offer
 
 const eu = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK EU'.split(' '));
 
+export interface AliCatalogResult {
+  offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'; diagnostic?: 'provider-empty-response';
+}
 interface CatalogSearch {
   enabled: boolean;
-  search(line: CartLine, budget: {remaining: number}): Promise<{
-    offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'; diagnostic?: 'provider-empty-response';
-  }>;
+  search(line: CartLine, budget: {remaining: number}): Promise<AliCatalogResult>;
 }
+/** Estado interno del servidor; nunca se construye a partir del cuerpo del cliente. */
+export type AliBatchState = Map<string, AliCatalogResult>;
 // Estado observado de la consulta de catálogo por línea; no implica que la
 // oferta exista ni que se conozca el coste total.
 export interface AliQueryStatus {
@@ -195,8 +198,9 @@ export interface AliQueryStatus {
   attempted: boolean;
   skipped?: 'budget' | 'cooldown';
   diagnostic?: 'provider-empty-response';
+  reused?: true; // consulta anterior del mismo contexto, no nueva petición
 }
-export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
+export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch, batch?: AliBatchState) {
   if (!isRecord(body) || !isRecord(body.snapshot) || !Array.isArray(body.snapshot.lines)) throw new HttpError(400, 'Carrito inválido');
   const snapshot = parseSnapshot(body.snapshot);
   for (const key of ['manualOnly', 'demo', 'euOnly']) {
@@ -311,15 +315,18 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
     if (!demo && ali?.enabled && body.manualOnly !== true && snapshot.market === 'ES-peninsula' &&
       line.selected && !line.locked && !constraints.lockedLineIds.includes(line.lineId) &&
       constraints.enabledMarketplaces.includes('aliexpress')) {
-      if (aliBudget.remaining <= 0) {
+      const previous = batch?.get(line.lineId);
+      if (!previous && aliBudget.remaining <= 0) {
         skippedAliLines.push(line.lineId);
         aliQueries[line.lineId] = { status: 'not-queried', attempted: false, skipped: 'budget' };
         coverage.aliexpress = 'error';
       } else {
-        const response = await ali.search(line, aliBudget);
+        const response = previous ?? await ali.search(line, aliBudget);
         aliQueries[line.lineId] = response.skipped
           ? { status: 'not-queried', attempted: false, skipped: response.skipped }
-          : { status: response.status, attempted: response.status !== 'not-queried', ...(response.diagnostic ? { diagnostic: response.diagnostic } : {}) };
+          : { status: response.status, attempted: !previous && response.status !== 'not-queried',
+            ...(previous ? { reused: true } : {}), ...(response.diagnostic ? { diagnostic: response.diagnostic } : {}) };
+        if (!previous && !response.skipped && response.status !== 'not-queried') batch?.set(line.lineId, response);
         if (response.status !== 'not-queried') {
           aliQueried ||= !response.skipped;
           if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;

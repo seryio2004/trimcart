@@ -67,6 +67,23 @@ export function App() {
   const [online, setOnline] = useState<boolean>();
   const request = useRef(0);
   const base = activeApi(settings);
+  const previousBase = useRef(base);
+  const [batchClock, setBatchClock] = useState(Date.now);
+  useEffect(() => {
+    if (previousBase.current && previousBase.current !== base) void api.clearOptimizedCart(previousBase.current);
+    previousBase.current = base;
+  }, [base]);
+  useEffect(() => {
+    if (!data?.aliBatch) return;
+    const now = Date.now();
+    const future = [data.aliBatch.expiresAt, data.aliBatch.resumeAfter].flatMap(value => {
+      const n = value ? Date.parse(value) : NaN;
+      return n > now ? [n] : [];
+    });
+    if (!future.length) return;
+    const timer = setTimeout(() => setBatchClock(Date.now()), Math.min(...future) - now + 5);
+    return () => clearTimeout(timer);
+  }, [data?.aliBatch, batchClock]);
 
   useEffect(() => {
     const expiry = Math.min(...manual.flatMap(o => o.finalOrder ? [Date.parse(o.finalOrder.observedAt) + TOTAL_TTL_MS] : []));
@@ -107,11 +124,11 @@ export function App() {
     return () => { active = false; };
   }, [loaded, base]);
 
-  const analyze = useCallback(async (snap: CartSnapshot, lockedIds: string[], s: Settings) => {
+  const analyze = useCallback(async (snap: CartSnapshot, lockedIds: string[], s: Settings, aliBatchId?: string) => {
     const id = ++request.current;
     setPhase({ kind: 'analyzing' });
     try {
-      const response = await api.analyze(activeApi(s), snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress', reviews, manualTotal, priority);
+      const response = await api.analyze(activeApi(s), snap, { ...s.constraints, lockedLineIds: lockedIds }, manual, source !== 'aliexpress', reviews, manualTotal, priority, aliBatchId);
       if (id !== request.current) return;
       setData(response);
       setSelectedPlanId(response.result.plans[0]?.id);
@@ -127,6 +144,30 @@ export function App() {
         body: offline ? 'Arráncalo con «npm run dev -w apps/api» y vuelve a intentarlo.' : (error as Error).message });
     }
   }, [manual, source, reviews, manualTotal, priority, priorityAttempt]);
+
+  const continueAliBatch = async () => {
+    if (!capture || !snapshot || !data?.aliBatch || !base) return;
+    const batch = data.aliBatch;
+    if (Date.parse(batch.expiresAt) <= Date.now() || (batch.resumeAfter && Date.parse(batch.resumeAfter) > Date.now())) return;
+    const id = ++request.current;
+    setPhase({ kind: 'capturing' });
+    // Cada continuación es un nuevo gesto de lectura; si la página cambió o
+    // el permiso ya no existe, invalidar el contexto sin enviar otra búsqueda.
+    try {
+      const current = await chrome.runtime.sendMessage<{ type: 'capture-cart' }, CaptureResponse>({ type: 'capture-cart' });
+      if (id !== request.current) return;
+      if (current.ok && current.source === source && current.snapshot.fingerprint === capture.fingerprint &&
+        current.snapshot.market === capture.market && JSON.stringify(current.snapshot.lines) === JSON.stringify(capture.lines)) {
+        await analyze(snapshot,locked,settings,batch.id);
+        return;
+      }
+    } catch { /* No se puede comparar la cesta actual con la captura conservada. */ }
+    if (id !== request.current) return;
+    void api.clearOptimizedCart(base);
+    setData(undefined); setCapture(undefined); setReviews(new Map()); setManualTotal(undefined); setManual([]);
+    setPhase({ kind: 'problem', action: 'demo', title: 'No se pudo confirmar la misma cesta',
+      body: 'La cesta cambió o ya no se puede leer. Vuelve a optimizarla desde su pestaña para iniciar una tanda nueva.' });
+  };
 
   // Al cambiar restricciones o bloqueos, se vuelve a analizar el mismo carrito (sin releer la página).
   useEffect(() => {
@@ -274,6 +315,20 @@ export function App() {
           {expiryNote && <p className="warn" role="status">Caducó un total manual. Comprueba los importes antes de usar la comparación. <button className="link" onClick={() => setExpiryNote(false)}>Entendido</button></p>}
           {!!data?.skippedAliLines?.length && <p className="warn">AliExpress ha alcanzado el límite de cinco consultas.
             Artículos sin consultar: {data.skippedAliLines.length}. Puedes priorizarlos en Productos.</p>}
+          {data?.aliBatch && (() => {
+            const batch = data.aliBatch, now = Math.max(batchClock,Date.now());
+            const expired = Date.parse(batch.expiresAt) <= now;
+            const paused = !!batch.resumeAfter && Date.parse(batch.resumeAfter) > now;
+            return <section className="fine" aria-label="Cobertura acumulada de AliExpress">
+              <strong>AliExpress · {batch.consulted} de {batch.total} líneas consultadas</strong>
+              <p>{batch.successful} búsquedas válidas · {batch.errors} con error · {batch.remaining} por consultar · {batch.otherNotQueried} sin consulta por otras causas.</p>
+              <p>{batch.requestsThisBatch} peticiones en esta tanda (máximo 5). Resultados del mismo contexto, válidos hasta {time(batch.expiresAt)}.</p>
+              {expired ? <p className="warn">La tanda ha caducado. Vuelve a optimizar la cesta.</p> : batch.remaining > 0 && <>
+                {paused && <p>Espera a que termine la pausa de protección. No se realizan reintentos automáticos.</p>}
+                <button className="primary" disabled={busy || paused} onClick={() => void continueAliBatch()}>Buscar siguiente tanda</button>
+              </>}
+            </section>;
+          })()}
           {Object.values(data?.aliQueries ?? {}).some(q => q.diagnostic === 'provider-empty-response') && <p className="warn">AliExpress devolvió «The result is empty» (error de catálogo, no ausencia verificada de ofertas). La pausa de protección se mantiene.</p>}
           {Object.values(data?.aliQueries ?? {}).some(q => q.skipped === 'cooldown') && <p className="warn">Hay productos que no se han consultado por pausa temporal del proveedor. Espera al menos un minuto antes de priorizar otra línea; no se confirma que carezcan de ofertas.</p>}
           {source === 'aliexpress' && selectedCount > 0 && !busy && data && <p className="fine">
@@ -634,11 +689,16 @@ function Products({ manual, setManual, snapshot, data, planId, locked, onToggleL
               swap ? <p className={swap.marketplaceId === 'ebay-es' ? 'reco ebay' : 'reco'}><Icon name="arrow" />{storeName(swap.marketplaceId)} a {chosen && 'finalTotalCents' in swap ? lineAmount(chosen) : money(swap.unitPriceCents)} {shortDate(swap.deliveryEstimate) ? `· llega ~${shortDate(swap.deliveryEstimate)}` : ''}</p>
               : <p className="reco keep">Se mantiene en el carrito</p>}
             {line.selected && review && <OriginalReview line={line} saved={reviews.get(line.lineId)} change={next => review(line.lineId, next)} />}
-            {data?.aliQueries?.[line.lineId]?.skipped === 'cooldown' && <button className="link" onClick={() => prioritize(line.lineId)}>AliExpress no consultado · Buscar primero tras la pausa</button>}
+            {data?.aliQueries?.[line.lineId]?.skipped === 'cooldown' && (data.aliBatch
+              ? <p className="fine">AliExpress no consultado · pendiente de siguiente tanda después de la pausa.</p>
+              : <button className="link" onClick={() => prioritize(line.lineId)}>AliExpress no consultado · Buscar primero tras la pausa</button>)}
             {data?.aliQueries?.[line.lineId]?.diagnostic === 'provider-empty-response' && <p className="fine">Error de catálogo: respuesta vacía no verificada.</p>}
-            {data?.skippedAliLines?.includes(line.lineId) && <button className="link" onClick={() => prioritize(line.lineId)}>
-              Sin consultar en AliExpress · Buscar primero
-            </button>}
+            {data?.skippedAliLines?.includes(line.lineId) && (data.aliBatch
+              ? <p className="fine">Sin consultar en AliExpress · pendiente de siguiente tanda.</p>
+              : <button className="link" onClick={() => prioritize(line.lineId)}>Sin consultar en AliExpress · Buscar primero</button>)}
+            {data?.aliBatch && data.aliQueries?.[line.lineId]?.status === 'error' && !data.aliQueries[line.lineId]?.skipped &&
+              <button className="link" disabled={!!data.aliBatch.resumeAfter && Date.parse(data.aliBatch.resumeAfter) > Date.now()}
+                onClick={() => prioritize(line.lineId)}>Reintentar consulta (reinicia la tanda)</button>}
             {priority === line.lineId && <button className="link" onClick={() => prioritize()}>Quitar prioridad de búsqueda</button>}
             <p className="search-links">
               <span>Buscar alternativa · Confirma el origen en cada ficha</span>

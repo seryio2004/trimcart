@@ -8,6 +8,7 @@ import { SYNTHETIC, demoSnapshot } from './catalog';
 import { AliCatalog } from './aliexpress';
 import { winningCart } from './winners';
 import { cartEvidence, type CartEvidence } from './cart-evidence';
+import { AliBatches } from './ali-batches';
 import { EbayProvider } from './ebay';
 import { HttpError, isRecord, parseLine, collectOffers, responseLabel, analyze as runCart, compareProduct as runProduct, marketplaces as stores } from './comparison';
 export { HttpError, parseLine, parseSnapshot, parseConstraints, findOffers } from './comparison';
@@ -17,6 +18,13 @@ const PUBLIC_DIR = fileURLToPath(new URL('../../api/public/', import.meta.url));
 let defaultEbay: EbayProvider | undefined;
 const ebayProvider = () => defaultEbay ??= new EbayProvider();
 export const analyze = (body: unknown, ebay = ebayProvider(), catalog?: AliCatalog) => runCart(body, ebay, catalog);
+const batches = new WeakMap<AliCatalog, AliBatches>();
+function batchesFor(ali: AliCatalog | undefined) {
+  if (!ali) return undefined;
+  let cache = batches.get(ali);
+  if (!cache) { cache = new AliBatches(); batches.set(ali, cache); }
+  return cache;
+}
 export const compareProduct = (body: unknown, ebay = ebayProvider()) => runProduct(body, ebay);
 export const marketplaces = (ebay = ebayProvider()) => stores(ebay);
 
@@ -68,13 +76,22 @@ export async function handle(req: IncomingMessage, res: ServerResponse, ebay = e
     }
     if (req.method === 'POST' && path === '/api/clear-optimized-cart' && origin?.startsWith('chrome-extension://')) {
       begin?.();
+      batchesFor(ali)?.clear(origin);
       return send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && path === '/api/analyze') {
       const publish = origin?.startsWith('chrome-extension://') ? begin?.() : undefined;
-      const result = await analyze(await readBody(req), ebay, ali);
-      if (publish) publish(winningCart(result), cartEvidence(result));
-      return send(res, 200, { ...result, sharedWithMcp: !!publish });
+      const body = await readBody(req);
+      const cache = batchesFor(ali);
+      if (!cache && isRecord(body) && body.aliBatchId !== undefined)
+        throw new HttpError(409,'La tanda ya no está disponible. Vuelve a optimizar la cesta.');
+      const batch = cache?.begin(body, origin, ali, ebay);
+      try {
+        const result = await runCart(body, ebay, ali, batch?.attempts);
+        const summary = batch?.finish(result);
+        if (publish) publish(winningCart(result), cartEvidence(result, summary));
+        return send(res, 200, { ...result, ...(summary ? { aliBatch: summary } : {}), sharedWithMcp: !!publish });
+      } catch (error) { batch?.abort(); throw error; }
     }
     if (req.method === 'POST' && path === '/api/compare-product') return send(res, 200, await runProduct(await readBody(req), ebay, ali));
     if (req.method === 'GET' && (path === '/' || path === '/demo/carrito-aliexpress')) {

@@ -41,8 +41,9 @@ export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port
       if (id !== generation) return;
       latest = cart;
       const now = Date.now();
-      evidence = { ...snapshot, revisionId: randomUUID(), sharedAt: new Date(now).toISOString(), expiresAt: new Date(now + EVIDENCE_TTL_MS).toISOString() };
-      timer = setTimeout(() => { latest = undefined; evidence = undefined; }, EVIDENCE_TTL_MS);
+      const expiresAt = Math.min(now + EVIDENCE_TTL_MS, snapshot.aliBatch ? Date.parse(snapshot.aliBatch.expiresAt) : Infinity);
+      evidence = { ...snapshot, revisionId: randomUUID(), sharedAt: new Date(now).toISOString(), expiresAt: new Date(expiresAt).toISOString() };
+      timer = setTimeout(() => { latest = undefined; evidence = undefined; }, Math.max(0,expiresAt - now));
       timer.unref();
     };
   }
