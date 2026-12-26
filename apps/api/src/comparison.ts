@@ -185,7 +185,7 @@ const eu = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT 
 interface CatalogSearch {
   enabled: boolean;
   search(line: CartLine, budget: {remaining: number}): Promise<{
-    offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown';
+    offers: Offer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'; diagnostic?: 'provider-empty-response';
   }>;
 }
 // Estado observado de la consulta de catálogo por línea; no implica que la
@@ -194,6 +194,7 @@ export interface AliQueryStatus {
   status: ProviderStatus;
   attempted: boolean;
   skipped?: 'budget' | 'cooldown';
+  diagnostic?: 'provider-empty-response';
 }
 export async function analyze(body: unknown, ebay: Provider = offline, ali?: CatalogSearch) {
   if (!isRecord(body) || !isRecord(body.snapshot) || !Array.isArray(body.snapshot.lines)) throw new HttpError(400, 'Carrito inválido');
@@ -318,7 +319,7 @@ export async function analyze(body: unknown, ebay: Provider = offline, ali?: Cat
         const response = await ali.search(line, aliBudget);
         aliQueries[line.lineId] = response.skipped
           ? { status: 'not-queried', attempted: false, skipped: response.skipped }
-          : { status: response.status, attempted: response.status !== 'not-queried' };
+          : { status: response.status, attempted: response.status !== 'not-queried', ...(response.diagnostic ? { diagnostic: response.diagnostic } : {}) };
         if (response.status !== 'not-queried') {
           aliQueried ||= !response.skipped;
           if (coverage.aliexpress !== 'error') coverage.aliexpress = response.status;

@@ -8,6 +8,7 @@ import type { EbayProvider } from '../../api/src/ebay';
 import { winningCart } from '../../api/src/winners';
 import type { CartEvidence } from '../../api/src/cart-evidence';
 import { EVIDENCE_TTL_MS, reviewCartCandidate, reviewInput, type PublishedEvidence } from './evidence';
+import { checkoutEvidenceInput, compareCheckoutEvidence } from './checkout-evidence';
 
 type Winners = ReturnType<typeof winningCart>;
 const amount = (n: number) => (n / 100).toFixed(2) + ' €';
@@ -81,6 +82,21 @@ export async function registerExtension(mcp: McpServer, ebay: EbayProvider, port
       return { structuredContent: data, content: [{ type: 'text', text: data.next + ' · Nivel fiscal C · ' + data.observationSource }] };
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'No se pudo contrastar la evidencia.' }] };
+    }
+  });
+  mcp.registerTool('compare_checkout_evidence', {
+    description: 'Compara A/B/A con cotizaciones aportadas para una sustitución exacta de la revisión reciente. Exige confirmación del operador y manifiestos de partidas coherentes. No abre checkout, no compra ni autentica observaciones.',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    inputSchema: checkoutEvidenceInput, outputSchema: z.looseObject({ status: z.enum(['compared','unstable']),
+      source: z.enum(['AGENTE/USUARIO · APORTADA','SINTÉTICO']), scope: z.enum(['selected-cart','single-line']),
+      fiscalLevel: z.literal('C'), groups: z.literal('unknown'), differenceCents: z.int().nullable() }),
+  }, args => {
+    try {
+      const data = compareCheckoutEvidence(evidence,args);
+      const difference = data.differenceCents === null ? '' : ' · Diferencia (A − B) ' + amount(data.differenceCents);
+      return { structuredContent: data, content: [{ type: 'text', text: data.source + ' · ' + data.scope + difference + ' · ' + data.next }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'No se pudieron contrastar las cotizaciones.' }] };
     }
   });
   mcp.registerTool('get_optimized_cart', {

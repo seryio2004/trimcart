@@ -11,9 +11,9 @@ afterAll(() => client.close());
 const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
 const product = { title: 'SINTÉTICO Z', brand: 'A', mpn: 'Z', packSize: 1, condition: 'new' };
 const offer = { ...product, marketplaceId: 'amazon-es', url: 'https://example.invalid/z', unitPriceCents: 90 };
-it('expone diez herramientas con esquema y evidencia C', async () => {
+it('expone once herramientas con esquema y evidencia C', async () => {
   const { tools } = await client.listTools();
-  expect(tools).toHaveLength(10);
+  expect(tools).toHaveLength(11);
   expect(tools.every(t => t.annotations?.readOnlyHint === (t.name !== 'open_aliexpress_review') && t.outputSchema)).toBe(true);
   expect((await call('get_status')).structuredContent).toMatchObject({ fiscalLevel: 'C', marketplaces: expect.arrayContaining([expect.objectContaining({ mode: 'synthetic' })]) });
 });
@@ -222,4 +222,66 @@ it('SINTÉTICO · puente de evidencia: solo seleccionados, procedencia, identida
   expect((await call('review_catalog_candidate', review)).isError).toBe(true);
   await post('{}', origin, '/api/clear-optimized-cart');
   expect(await state()).toMatchObject({ evidence: null });
+});
+
+
+it('SINTÉTICO · A/B/A vinculada por stdio a candidato, manifiesto y contexto de la revisión', async () => {
+  const { port } = (await call('get_optimized_cart')).structuredContent as { port: number };
+  const base = 'http://127.0.0.1:' + port;
+  const headers = { origin: 'chrome-extension://' + 'a'.repeat(32), 'content-type': 'application/json' };
+  const original = { ...product, lineId:'orig', productId:'1001', marketplaceId:'aliexpress', sellerId:'777', quantity:5,
+    url:'https://es.aliexpress.com/item/1001.html', variant:{ sku:'Black' }, unitPriceCents:144, selected:true };
+  const other = { ...original, lineId:'other', productId:'1003', sellerId:'888', quantity:2,
+    url:'https://es.aliexpress.com/item/1003.html', variant:{ sku:'Blue' } };
+  const alternative = { ...product, productId:'2002', lineId:'orig', marketplaceId:'aliexpress',
+    url:'https://es.aliexpress.com/item/2002.html', variant:original.variant, unitPriceCents:120 };
+  const body = JSON.stringify({ demo:false, snapshot:{ market:'ES-peninsula', lines:[original,other] }, customOffers:[alternative] });
+  const post = (body: string, path = '/api/analyze') => fetch(base+path,{ method:'POST',headers,body });
+  expect((await post(body)).status).toBe(200);
+  const current = (await call('get_cart_evidence')).structuredContent as { evidence:{ revisionId:string; sharedAt:string; lines:Array<{ candidates:Array<{ candidateId:string }> }> } };
+  const t = Date.now();
+  const observedAt = new Date(t).toISOString();
+  const obs = { productId:'1001', url:original.url, quantity:5, observedAt, variant:original.variant, packSize:1,
+    condition:'new', brand:'A', mpn:'Z', unitPriceCents:144 };
+  const review = { revisionId:current.evidence.revisionId, lineId:'orig', candidateId:current.evidence.lines[0]!.candidates[0]!.candidateId,
+    market:'ES-peninsula', original:obs, candidate:{ ...obs, productId:'2002', url:alternative.url, unitPriceCents:120, availableQuantity:20 } };
+  expect((await call('review_catalog_candidate',review)).structuredContent).toMatchObject({ status:'ready-for-quote' });
+  const aLine = { lineId:'orig', productId:'1001', url:original.url, quantity:5, packSize:1, condition:'new', variant:original.variant, sellerId:'777' };
+  const otherLine = { ...aLine, lineId:'other', productId:'1003', url:other.url, quantity:2, variant:other.variant, sellerId:'888' };
+  const bLine = { ...aLine, productId:'2002', url:alternative.url, sellerId:'999' };
+  const quote = { market:'ES-peninsula', currency:'EUR', finalTotalConfirmed:true, lines:[aLine,otherLine], totalCents:2500, importCents:600 };
+  const args = { review, synthetic:true, scope:'selected-cart', operatorConfirmsSameContext:true,
+    original:{ ...quote, observedAt:new Date(t+1).toISOString() },
+    alternative:{ ...quote, observedAt:new Date(t+2).toISOString(), lines:[otherLine,bLine], totalCents:2200, importCents:300 },
+    originalAgain:{ ...quote, observedAt:new Date(t+3).toISOString() } };
+  // Los tres instantes SINTÉTICOS deben ser distintos y no futuros.
+  await new Promise(resolve => setTimeout(resolve,10));
+  const evaluate = (input = args) => call('compare_checkout_evidence',input);
+  const compared = await evaluate();
+  expect(compared.structuredContent).toMatchObject({ status:'compared', source:'SINTÉTICO', scope:'selected-cart', fiscalLevel:'C', groups:'unknown',
+    originalTotalCents:2500, alternativeTotalCents:2200, repeatedOriginalTotalCents:2500, differenceCents:300, importDifferenceCents:300 });
+  expect((await evaluate({ ...args, scope:'single-line', original:{ ...args.original, lines:[aLine] },
+    alternative:{ ...args.alternative, lines:[bLine] }, originalAgain:{ ...args.originalAgain, lines:[aLine] } })).structuredContent).toMatchObject({ scope:'single-line', differenceCents:300 });
+  const unstable = await evaluate({ ...args, originalAgain:{ ...args.originalAgain, totalCents:2501 } });
+  expect(unstable.structuredContent).toMatchObject({ status:'unstable', differenceCents:null });
+  expect(unstable.structuredContent).not.toHaveProperty('importDifferenceCents');
+  const { importCents: unused, ...noImport } = args.alternative;
+  const missingComponent = await evaluate({ ...args, alternative:noImport as typeof args.alternative });
+  expect(missingComponent.structuredContent).toMatchObject({ status:'compared', differenceCents:300 });
+  expect(missingComponent.structuredContent).not.toHaveProperty('importDifferenceCents');
+  for (const bad of [
+    { ...args, operatorConfirmsSameContext:false },
+    { ...args, review:{ ...review, candidate:{ ...review.candidate, availableQuantity:4 } } },
+    { ...args, alternative:{ ...args.alternative, lines:[bLine] } },
+    { ...args, alternative:{ ...args.alternative, lines:[bLine,bLine] } },
+    { ...args, alternative:{ ...args.alternative, lines:[bLine,{ ...otherLine, quantity:3 }] } },
+    { ...args, alternative:{ ...args.alternative, lines:[{ ...bLine, url:'https://es.aliexpress.com/item/9999.html' },otherLine] } },
+    { ...args, alternative:{ ...args.alternative, lines:[{ ...bLine, variant:{ sku:'Red' } },otherLine] } },
+    { ...args, originalAgain:{ ...args.originalAgain, observedAt:args.original.observedAt } },
+    { ...args, originalAgain:{ ...args.originalAgain, observedAt:'2026-01-01T00:00:00Z' } },
+    { ...args, originalAgain:{ ...args.originalAgain, finalTotalConfirmed:false } },
+  ]) expect((await call('compare_checkout_evidence',bad)).isError).toBe(true);
+  expect((await post(body)).status).toBe(200);
+  expect((await evaluate()).isError).toBe(true);
+  await post('{}','/api/clear-optimized-cart');
 });

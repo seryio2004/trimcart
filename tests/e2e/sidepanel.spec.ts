@@ -89,6 +89,34 @@ test('demo SINTÉTICA: resumen y propuestas con la API local', async ({ page }) 
   await expect(page.getByRole('note')).toBeVisible();
 });
 
+test('SINTÉTICO · panel distingue error de catálogo 405, pausa y límite de consultas', async ({ page }) => {
+  const demo = await (await page.request.get(apiBase + '/api/demo-cart')).json();
+  const response = await page.request.post(apiBase + '/api/analyze', { data: { demo: true, snapshot: demo.snapshot } });
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  data.aliQueries = {
+    l1: { status:'error', attempted:true, diagnostic:'provider-empty-response' },
+    l2: { status:'not-queried', attempted:false, skipped:'cooldown' },
+    l3: { status:'not-queried', attempted:false, skipped:'budget' },
+  };
+  data.skippedAliLines = ['l3'];
+  await page.route(apiBase + '/api/analyze', route => route.fulfill({ json: data }));
+  await page.goto(panelUrl);
+  await expect(page.getByText('The result is empty', { exact: false })).toBeVisible();
+  await expect(page.getByText('Hay productos que no se han consultado por pausa temporal', { exact: false })).toBeVisible();
+  await expect(page.getByText('AliExpress ha alcanzado el límite de cinco consultas', { exact: false })).toBeVisible();
+  await page.getByRole('tab', { name: /Productos/ }).click();
+  await expect(page.getByText('Error de catálogo: respuesta vacía no verificada.')).toBeVisible();
+  const prioritize = page.getByRole('button', { name: 'AliExpress no consultado · Buscar primero tras la pausa' });
+  await expect(prioritize).toBeVisible();
+  for (let i=0; i<2; i++) {
+    const request = page.waitForRequest(req => req.url() === apiBase + '/api/analyze' && req.method() === 'POST');
+    await prioritize.click();
+    expect((await request).postDataJSON().priorityLineId).toBe('l2');
+    await expect(prioritize).toBeVisible();
+  }
+});
+
 test('un presupuesto parcial no se muestra como total de la tienda', async ({ page }) => {
   // Escenario SINTÉTICO: dos vendedores en la misma tienda, solo uno con portes confirmados.
   const snapshot = { lines: [
