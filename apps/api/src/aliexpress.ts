@@ -76,11 +76,14 @@ export class AliCatalog {
   }
   get enabled() { return !!(this.#gateway && this.#key && this.#secret); }
 
-  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus}> {
+  async search(line: CartLine, budget: {remaining: number}): Promise<{offers: CatalogOffer[]; status: ProviderStatus; skipped?: 'budget' | 'cooldown'}> {
     const rawKeywords = (line.gtin || (line.mpn ? [line.brand,line.mpn].filter(Boolean).join(' ') : line.title)).trim();
     if (!this.enabled || !rawKeywords || /https?:|@|www\.|Producto por URL/i.test(rawKeywords)) return { offers: [], status: 'not-queried' };
     const keywords = line.gtin || line.mpn ? rawKeywords.slice(0, 100) : titleKeywords(rawKeywords);
-    if (budget.remaining <= 0 || Date.now() < this.#until) return { offers: [], status: 'error' };
+    // Conserva el circuito de protección. No confundir una petición omitida
+    // con otra petición realmente rechazada por el proveedor.
+    if (Date.now() < this.#until) return { offers: [], status: 'error', skipped: 'cooldown' };
+    if (budget.remaining <= 0) return { offers: [], status: 'error', skipped: 'budget' };
     budget.remaining--;
     const retrievedAt = new Date().toISOString();
     try {
