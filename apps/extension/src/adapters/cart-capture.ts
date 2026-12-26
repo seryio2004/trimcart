@@ -149,7 +149,8 @@ export function captureAliExpressCart(s: AliExpressSelectors): CaptureResult {
     // no pertenece a una fila hermana. Nunca atribuyas el primer enlace del grupo.
     const sellerIds = (links: Element[]) => [...new Set(links.flatMap(link => {
       try {
-        const u = new URL(link.getAttribute('href') ?? '', location.href);
+        // Los enlaces reales omiten el protocolo (//www.aliexpress.com/store/…).
+        const u = new URL(link.getAttribute('href') ?? '', 'https://es.aliexpress.com/');
         const id = /^\/store\/(\d+)\/?$/.exec(u.pathname)?.[1];
         return u.protocol === 'https:' && !u.port && !u.username && !u.password &&
           /(^|\.)aliexpress\.com$/.test(u.hostname) && id ? [id] : [];
