@@ -156,7 +156,7 @@ export function App() {
       if (!response.ok) {
         if (base) void api.clearOptimizedCart(base);
         const p = CAPTURE_PROBLEMS[response.reason];
-        setPhase({ kind: 'problem', ...p, action: 'demo' });
+        setPhase({ kind: 'problem', ...p, body: response.reason === 'incomplete' && response.detail ? response.detail + ' ' + p.body : p.body, action: 'demo' });
         return;
       }
       start(response.snapshot, response.source);
@@ -421,7 +421,7 @@ function Winners({ data, plan }: { data: AnalyzeResponse; plan: PurchasePlan | u
     </a>)}
     {best.status === 'cheaper' && !best.links.length && <small>{data.label.includes('SINTÉTICO')
       ? 'El ejemplo no incluye enlaces de compra reales.' : 'Sin enlaces de compra verificados para esta propuesta.'}</small>}
-    <small className="privacy"><Icon name="shield" />El carrito original sigue intacto.{data.sharedWithMcp ? ' Resultado disponible en el MCP durante 5 min.' : ''}</small>
+    <small className="privacy"><Icon name="shield" />El carrito original sigue intacto.{data.sharedWithMcp ? ' Resultado disponible en el MCP durante 5 min. Líneas seleccionadas y candidatos disponibles con get_cart_evidence.' : ''}</small>
   </section>;
 }
 
@@ -673,7 +673,7 @@ function ApiBaseField({ settings, update }: { settings: Settings; update: (p: (s
       </label>
       <p className="fine" id="connection-note">
         Al activar la conexión se envían la cesta abierta, las búsquedas, las ofertas y los filtros al servidor indicado.
-        Puede consultar tiendas y, con el puente MCP, compartir el resultado durante 5 minutos.
+        Puede consultar tiendas y, con el puente MCP, compartir el resultado, las líneas seleccionadas y sus candidatos durante 5 minutos.
       </p>
       <label className="check"><input type="checkbox" checked={settings.apiEnabled} disabled={invalid}
         aria-describedby="connection-note" onChange={e => {

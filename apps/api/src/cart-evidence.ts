@@ -1,0 +1,38 @@
+import type { CartLine, Offer } from '@cp/core';
+import type { analyze } from './comparison';
+import { productLink } from './winners';
+
+// Vista mínima de una selección, no una copia del DOM ni del cuerpo de petición.
+// El agente recibe únicamente referencias comerciales de líneas seleccionadas.
+function lineIdentity(line: CartLine) {
+  const { lineId, productId, marketplaceId, sellerId, skuId, title, quantity, variant, unitPriceCents, brand, mpn, gtin } = line;
+  return { lineId, productId, marketplaceId, sellerId, skuId, title, quantity, variant, unitPriceCents, brand, mpn, gtin,
+    url: productLink(line.url), locked: line.locked };
+}
+function candidateIdentity(offer: Offer, index: number) {
+  const { productId, marketplaceId, sellerId, title, variant, packSize, condition, unitPriceCents, availableQuantity,
+    brand, mpn, gtin, match, matchReasons, retrievedAt } = offer;
+  // No conservar parámetros de afiliación o seguimiento en la vista del agente.
+  const direct = 'directUrl' in offer && typeof offer.directUrl === 'string' ? offer.directUrl : offer.url;
+  const source = 'source' in offer && typeof offer.source === 'string' ? offer.source : 'desconocido';
+  return { candidateId: String(index + 1), productId, marketplaceId, sellerId, title, variant, packSize, condition,
+    reportedUnitPriceCents: unitPriceCents, availableQuantity, brand, mpn, gtin, match, matchReasons, retrievedAt, source,
+    url: productLink(direct), requiresReview: true as const };
+}
+
+export function cartEvidence(data: Awaited<ReturnType<typeof analyze>>) {
+  return {
+    label: data.label,
+    fiscalLevel: 'C' as const,
+    market: data.snapshot.market,
+    capturedAt: data.snapshot.capturedAt,
+    coverage: data.result.original.coverage,
+    lines: data.snapshot.lines.filter(line => line.selected).map(line => ({
+      original: { ...lineIdentity(line), locked: line.locked || data.constraints.lockedLineIds.includes(line.lineId),
+        packSize: data.matchRequirements[line.lineId]?.packSize, condition: data.matchRequirements[line.lineId]?.condition },
+      aliQuery: data.aliQueries[line.lineId],
+      candidates: (data.offersByLine[line.lineId] ?? []).map(candidateIdentity),
+    })),
+  };
+}
+export type CartEvidence = ReturnType<typeof cartEvidence>;

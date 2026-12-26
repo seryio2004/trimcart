@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { SYNTHETIC, demoSnapshot } from './catalog';
 import { AliCatalog } from './aliexpress';
 import { winningCart } from './winners';
+import { cartEvidence, type CartEvidence } from './cart-evidence';
 import { EbayProvider } from './ebay';
 import { HttpError, isRecord, parseLine, collectOffers, responseLabel, analyze as runCart, compareProduct as runProduct, marketplaces as stores } from './comparison';
 export { HttpError, parseLine, parseSnapshot, parseConstraints, findOffers } from './comparison';
@@ -44,7 +45,7 @@ function send(res: ServerResponse, status: number, body: unknown, type = 'applic
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-export async function handle(req: IncomingMessage, res: ServerResponse, ebay = ebayProvider(), begin?: () => (cart: ReturnType<typeof winningCart>) => void, ali?: AliCatalog): Promise<void> {
+export async function handle(req: IncomingMessage, res: ServerResponse, ebay = ebayProvider(), begin?: () => (cart: ReturnType<typeof winningCart>, evidence: CartEvidence) => void, ali?: AliCatalog): Promise<void> {
   if (req.headers.host && !/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host))
     return send(res, 403, { error: 'Servidor local únicamente' });
   const origin = allowedOrigin(req.headers.origin);
@@ -72,7 +73,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, ebay = e
     if (req.method === 'POST' && path === '/api/analyze') {
       const publish = origin?.startsWith('chrome-extension://') ? begin?.() : undefined;
       const result = await analyze(await readBody(req), ebay, ali);
-      publish?.(winningCart(result));
+      if (publish) publish(winningCart(result), cartEvidence(result));
       return send(res, 200, { ...result, sharedWithMcp: !!publish });
     }
     if (req.method === 'POST' && path === '/api/compare-product') return send(res, 200, await runProduct(await readBody(req), ebay, ali));
